@@ -1,0 +1,140 @@
+import json
+import os
+import stat
+
+import pytest
+
+from agent_eval.cli import build_parser, main
+
+
+@pytest.fixture
+def project_dir(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert main(["init"]) == 0
+    return tmp_path
+
+
+def _break_greeting(project_dir):
+    """Rewrite fixtures so the 'greeting' case stops matching its regex."""
+    path = project_dir / "responses.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["responses"]["greeting"]["output"] = "Salutations, esteemed customer."
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+# --------------------------------------------------------------------------- init
+def test_init_creates_files_and_secures_config(project_dir):
+    for name in ("agenteval.config.json", "suite.json", "responses.json", "agenteval.config.example.json"):
+        assert (project_dir / name).exists()
+    mode = stat.S_IMODE(os.stat(project_dir / "agenteval.config.json").st_mode)
+    assert mode == 0o600
+
+
+def test_init_is_non_destructive_without_force(project_dir, capsys):
+    (project_dir / "suite.json").write_text("custom", encoding="utf-8")
+    assert main(["init"]) == 0
+    assert (project_dir / "suite.json").read_text(encoding="utf-8") == "custom"
+    assert "skipped" in capsys.readouterr().out
+
+
+def test_init_force_overwrites(project_dir):
+    (project_dir / "suite.json").write_text("custom", encoding="utf-8")
+    assert main(["init", "--force"]) == 0
+    assert (project_dir / "suite.json").read_text(encoding="utf-8") != "custom"
+
+
+# --------------------------------------------------------------------------- run
+def test_run_passes_and_writes_report(project_dir, capsys):
+    code = main(["run"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "5/5 passed" in out
+    assert (project_dir / "report.html").exists()
+
+
+def test_run_failure_returns_exit_one(project_dir):
+    _break_greeting(project_dir)
+    assert main(["run"]) == 1
+
+
+def test_run_no_store_and_no_report(project_dir):
+    assert main(["run", "--no-store", "--no-report"]) == 0
+    assert not (project_dir / "report.html").exists()
+    # nothing stored -> compare cannot find a current run
+    assert main(["baseline"]) == 0  # baseline runs its own and stores it
+
+
+# --------------------------------------------------------------------------- baseline + compare
+def test_compare_clean_has_no_regressions(project_dir, capsys):
+    assert main(["baseline"]) == 0
+    code = main(["compare", "--run"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "regressions 0" in out
+
+
+def test_compare_detects_regression(project_dir, capsys):
+    assert main(["baseline"]) == 0
+    _break_greeting(project_dir)
+    code = main(["compare", "--run"])
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "REGRESSION greeting" in out
+
+
+def test_compare_without_baseline_is_usage_error(project_dir, capsys):
+    main(["run"])
+    code = main(["compare"])
+    assert code == 2
+    assert "no baseline" in capsys.readouterr().err
+
+
+def test_baseline_set_unknown_run_is_usage_error(project_dir, capsys):
+    code = main(["baseline", "does-not-exist"])
+    assert code == 2
+    assert "error:" in capsys.readouterr().err
+
+
+def test_baseline_latest(project_dir):
+    main(["run"])
+    assert main(["baseline", "--latest"]) == 0
+
+
+# --------------------------------------------------------------------------- report
+def test_report_run_and_compare(project_dir):
+    main(["baseline"])
+    main(["run"])
+    assert main(["report", "--output", "r1.html"]) == 0
+    assert (project_dir / "r1.html").exists()
+    assert main(["compare", "--run"]) == 0
+    assert main(["report", "--compare", "--output", "r2.html"]) == 0
+    assert (project_dir / "r2.html").exists()
+
+
+def test_report_without_history_is_usage_error(project_dir, capsys):
+    code = main(["report"])
+    assert code == 2
+    assert "no run found" in capsys.readouterr().err
+
+
+# --------------------------------------------------------------------------- errors / parser
+def test_missing_config_is_usage_error(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    code = main(["run"])
+    assert code == 2
+    assert "config not found" in capsys.readouterr().err
+
+
+def test_parser_has_all_commands():
+    parser = build_parser()
+    # argparse exits on unknown command; known ones parse cleanly
+    for command in ("init", "run", "baseline", "compare", "report"):
+        args = parser.parse_args([command])
+        assert args.command == command
+
+
+def test_version_flag_exits_zero(capsys):
+    with pytest.raises(SystemExit) as exc:
+        main(["--version"])
+    assert exc.value.code == 0
+    assert "agent-eval" in capsys.readouterr().out
