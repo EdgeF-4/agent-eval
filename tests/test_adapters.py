@@ -185,7 +185,7 @@ def test_openai_requires_api_key():
 def test_anthropic_parses_text_and_tool_use():
     transport = FakeTransport(
         {
-            "model": "claude-test",
+            "model": "test-anthropic",
             "content": [
                 {"type": "text", "text": "Sure, "},
                 {"type": "text", "text": "here you go."},
@@ -194,7 +194,7 @@ def test_anthropic_parses_text_and_tool_use():
             "usage": {"input_tokens": 9, "output_tokens": 5},
         }
     )
-    cfg = AdapterConfig(type="anthropic", model="claude-test", api_key="ak", extra={"system": "Be brief."})
+    cfg = AdapterConfig(type="anthropic", model="test-anthropic", api_key="ak", extra={"system": "Be brief."})
     resp = AnthropicAdapter(cfg, transport=transport).generate(AdapterRequest(input="hi"))
     assert resp.output_text == "Sure, here you go."
     assert resp.tool_calls[0].arguments == {"id": 7}

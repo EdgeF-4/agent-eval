@@ -26,9 +26,10 @@ say "Checking the working tree is clean"
 say "Running the test suite"
 python3 -m pytest -q
 
-say "Scanning commit history for identity leaks"
-if git log --format='%an %ae %cn %ce' | grep -Eiq '@gmail\.com|EdgeF-4'; then
-  fail "commit history contains a personal name or address; scrub it before publishing"
+say "Checking every commit identity is a GitHub noreply address"
+offenders="$(git log --format='%ae%n%ce' | sort -u | grep -vE '@users\.noreply\.github\.com$' || true)"
+if [ -n "$offenders" ]; then
+  fail "commit history has non-noreply identities; scrub them before publishing: ${offenders}"
 fi
 
 say "Ensuring the 'origin' remote points at ${REMOTE_URL}"

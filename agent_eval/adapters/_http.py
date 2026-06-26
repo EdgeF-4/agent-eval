@@ -14,8 +14,6 @@ from typing import Any
 
 from .base import AdapterError
 
-Transport = "callable returning a parsed JSON dict"
-
 
 def post_json(
     url: str,
@@ -36,7 +34,7 @@ def post_json(
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             raw = response.read().decode("utf-8")
-    except urllib.error.HTTPError as exc:  # pragma: no cover - exercised via fake transport
+    except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", "replace") if hasattr(exc, "read") else str(exc)
         raise AdapterError(f"HTTP {exc.code} from {url}: {detail[:500]}") from exc
     except urllib.error.URLError as exc:  # pragma: no cover - network dependent
