@@ -1,0 +1,44 @@
+# Local config that may carry secrets — never commit. Ship the *.example.json instead.
+agenteval.config.json
+config.json
+*.local.json
+.env
+.env.*
+
+# Run history / generated state
+.agenteval/
+*.db
+*.db-journal
+*.db-wal
+
+# Generated reports
+report.html
+*.report.html
+examples/**/report.html
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.tox/
+
+# Virtualenvs
+.venv/
+venv/
+env/
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
