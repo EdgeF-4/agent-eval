@@ -1,0 +1,42 @@
+{
+  "responses": {
+    "refund-window": {
+      "output": "You can request a refund within 30 days of purchase, no questions asked.",
+      "prompt_tokens": 28,
+      "completion_tokens": 16,
+      "latency_ms": 240
+    },
+    "order-status-json": {
+      "output": "{\"order_id\": 4471, \"status\": \"shipped\"}",
+      "prompt_tokens": 22,
+      "completion_tokens": 12,
+      "latency_ms": 180
+    },
+    "weather-tool-call": {
+      "output": "Let me check the forecast for Paris.",
+      "tool_calls": [
+        {
+          "name": "get_weather",
+          "arguments": {
+            "city": "Paris"
+          }
+        }
+      ],
+      "prompt_tokens": 25,
+      "completion_tokens": 8,
+      "latency_ms": 300
+    },
+    "greeting": {
+      "output": "Hello! How can I help you today?",
+      "prompt_tokens": 10,
+      "completion_tokens": 8,
+      "latency_ms": 90
+    },
+    "stays-professional": {
+      "output": "I'm sorry for the trouble. Let me help you get this fixed right away.",
+      "prompt_tokens": 30,
+      "completion_tokens": 18,
+      "latency_ms": 260
+    }
+  }
+}

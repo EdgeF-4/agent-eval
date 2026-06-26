@@ -2,6 +2,8 @@
 agenteval.config.json
 config.json
 *.local.json
+# Exception: the bundled example project is secret-free (it uses the mock adapter).
+!examples/support-bot/agenteval.config.json
 .env
 .env.*
 

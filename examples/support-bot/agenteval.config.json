@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "suite": "suite.json",
+  "adapter": {
+    "type": "mock",
+    "model": "demo-bot",
+    "fixtures": "responses.json"
+  },
+  "pricing": {
+    "input_per_1k_usd": 0.001,
+    "output_per_1k_usd": 0.002
+  },
+  "defaults": {
+    "latency_budget_ms": 2000,
+    "cost_budget_usd": 0.02
+  },
+  "seed": 7,
+  "store": ".agenteval/history.db",
+  "report": {
+    "output": "report.html",
+    "title": "Support bot reliability"
+  }
+}
