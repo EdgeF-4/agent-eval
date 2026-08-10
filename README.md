@@ -1,29 +1,21 @@
 # agent-eval
 
-**A reliability and regression harness for LLM agents.** Run a versioned suite
-of test cases against your agent, score every case, keep the history, and fail
-the build when a prompt or model change quietly breaks behaviour.
+Agent Eval is an offline-first regression harness for product and platform
+teams shipping model-backed features. It versions test cases, stores a known-good
+baseline, and fails CI when behavior, latency, cost, or tool use regresses. It
+exists because a one-off score cannot tell a team whether today's change made
+yesterday's working behavior worse.
 
 ![license](https://img.shields.io/badge/license-MIT-blue)
-![python](https://img.shields.io/badge/python-3.10%2B-blue)
+![python](https://img.shields.io/badge/python-3.10_to_3.14-blue)
 ![dependencies](https://img.shields.io/badge/runtime%20deps-0-brightgreen)
 
 ---
 
-I kept shipping changes to LLM-backed features — a reworded system prompt, a
-model bump, a cheaper provider — and finding out *days later* that something
-subtle had broken: the bot stopped citing the refund window, started wrapping
-JSON in prose, or quietly got slower and more expensive. The eval scripts I
-reached for could score a single run, but none of them remembered what "good"
-looked like yesterday, so nothing ever *failed*. A regression you don't catch in
-CI is a regression you ship.
-
-agent-eval is the harness I wanted: a versioned suite, a pluggable adapter for
-whatever agent you run, real assertions (not just string-match), persistent run
-history, and a `compare` command that exits non-zero the moment a case that used
-to pass starts failing. It has **zero runtime dependencies** — the whole thing
-runs on the Python standard library — so it drops into any project and any CI
-runner without dragging a tree of packages behind it.
+The harness uses a versioned suite, a pluggable adapter, explicit assertions,
+persistent run history, and a `compare` command that exits nonzero the moment a
+case that used to pass starts failing. It has zero runtime dependencies, so the
+same release gate runs locally and in CI without a framework package graph.
 
 ## Why it beats scoring a single run
 
@@ -49,13 +41,28 @@ The distinction is the whole point: a score tells you where you are; a
 
 ## Quickstart
 
-### With pip (≈60 seconds, no API key)
+### From a fresh clone (about 60 seconds, no API key)
+
+Requirements: Python 3.10 through 3.14 with the standard `venv` module.
 
 ```bash
-pip install agent-eval        # or: git clone … && pip install .
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install --upgrade pip==26.2.1
+python -m pip install .
+cd ..
+mkdir agent-eval-demo
+cd agent-eval-demo
 agent-eval init               # scaffolds a config, suite, and offline fixtures
 agent-eval run                # scores 5 cases, writes report.html
 ```
+
+The virtual environment is part of the supported path. It avoids managed
+system-Python failures and keeps this checkout isolated from unrelated packages.
+
+> **Package name safety:** The `agent-eval` distribution on PyPI belongs to an
+> unrelated project. This repository is not currently published there. Install
+> from a fresh clone so you get the tool documented on this page.
 
 `init` drops you a working project that uses the **mock adapter**, so `run`
 produces a real, scored HTML report immediately — no key, no network. Then point
@@ -71,6 +78,70 @@ docker run --rm -w /app/examples/support-bot agent-eval run
 # run against your own project (mount it):
 docker run --rm -v "$PWD":/work agent-eval run
 ```
+
+## Executable proof for every capability
+
+Run the whole offline proof in the activated virtual environment:
+
+```bash
+python -m pip install ".[dev]"
+python -m pytest -q
+```
+
+The focused commands below map the README claims to named tests:
+
+```bash
+# All assertion types, budgets, and unknown-assertion failure handling
+python -m pytest -q tests/test_assertions.py tests/test_jsonschema_mini.py
+
+# Mock, HTTP, and provider-response normalization without paid calls
+python -m pytest -q tests/test_adapters.py tests/test_http_transport.py
+
+# Stored runs, baselines, regression exits, reports, and deterministic seeds
+python -m pytest -q tests/test_store.py tests/test_regression.py \
+  tests/test_report.py tests/test_seeding.py
+
+# Precise configuration and suite failures
+python -m pytest -q tests/test_config.py tests/test_suite.py \
+  tests/test_validation_edges.py
+
+# The exact clean and broken regression-gate paths
+python -m pytest -q \
+  tests/test_cli.py::test_compare_clean_has_no_regressions \
+  tests/test_cli.py::test_compare_detects_regression
+```
+
+The live-provider adapters are parser and transport seams. No command in this
+README claims that a paid external request was verified.
+
+## What it does not do and who should not use it
+
+- It is not live tracing, production observability, prompt management, or a
+  hosted results service.
+- It is not a red-team or security scanner.
+- Its default semantic check is lexical. It is not a model judge and cannot
+  decide whether an answer is factually correct without an explicit assertion.
+- SQLite is a local history store, not a multi-user coordination database.
+- Remote adapters normalize one request and response. They do not capture a
+  full multi-turn trajectory or every internal tool decision.
+- The uniquely named distribution is not published on the package index yet.
+  Install from a reviewed source checkout or built wheel.
+
+Do not use this as the only release gate when correctness requires human
+judgment, live production traces, adversarial security testing, shared dataset
+curation, or statistical significance across nondeterministic judges.
+
+## Design decision and trade
+
+This project chooses a deterministic stored-baseline gate instead of a broad
+evaluation platform. The same cases, fixtures, and seed can reproduce a failure
+offline, and CI gets a stable nonzero exit when a known-good behavior regresses.
+The cost is narrower judgment: lexical similarity misses some valid paraphrases,
+SQLite is local, and there is no hosted dashboard or full execution trace.
+
+That trade is deliberate. Use a larger evaluation or observability platform
+when shared datasets, judge models, live traces, or collaborative review matter
+more than a small reproducible release gate.
 
 ## How it works
 
@@ -187,6 +258,9 @@ become a *failing result*, never a crash — one bad spec can't take down a
 | `anthropic` | Anthropic Messages API | API key |
 | `http` | Your own agent behind a simple JSON endpoint | optional |
 
+Adapter endpoints accept only `http` and `https` URLs. Other schemes and
+malformed endpoints fail configuration validation before a run starts.
+
 ## Configuration
 
 ```json
@@ -248,11 +322,12 @@ jobs:
   eval:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with: { python-version: "3.12" }
-      - run: pip install .
-      - uses: actions/cache@v4
+      - run: python -m pip install --upgrade pip==26.2.1
+      - run: python -m pip install .
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .agenteval
           key: agenteval-history-${{ hashFiles('suite.json') }}
@@ -263,6 +338,74 @@ jobs:
 
 Seed the baseline once (`agent-eval baseline`, commit/cache the result), and
 every PR afterwards is checked against it.
+
+## Troubleshooting and deliberate failures
+
+These commands exercise expected failures without using a live provider:
+
+```bash
+python -m pytest -q \
+  tests/test_cli.py::test_missing_config_is_usage_error \
+  tests/test_cli.py::test_invalid_config_explains_fix_and_retry \
+  tests/test_cli.py::test_compare_without_baseline_is_usage_error \
+  tests/test_http_transport.py::test_post_json_http_error_raises
+```
+
+### `python: command not found`
+
+Cause: some systems install the interpreter only as `python3`, and the README
+commands were run before activating the virtual environment.
+
+Fix:
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python --version
+```
+
+### `config not found`
+
+Cause: the command is running outside an initialized project, or `--config`
+points to the wrong file.
+
+Fix: change to the intended project directory, run `agent-eval init`, inspect
+the generated files, and rerun the original command.
+
+### `adapter.base_url: required`
+
+Cause: the configuration selected the HTTP adapter without a valid endpoint.
+
+Fix: set `adapter.base_url` to an `http` or `https` URL you control, then rerun
+`agent-eval run`. Use the mock adapter when no service should be called.
+
+### `no baseline set`
+
+Cause: comparison was requested before a known-good run was stored.
+
+Fix: inspect a passing run, execute `agent-eval baseline`, then rerun
+`agent-eval compare --run`.
+
+### `could not reach` or `HTTP` from an adapter
+
+Cause: the configured service is unavailable, rejected the request, or returned
+an invalid response.
+
+Fix: verify the endpoint and credential environment, reproduce with the mock
+adapter if possible, then rerun the same command. The CLI prints a `next:` line
+for every expected configuration, adapter, history, and filesystem error.
+
+## Dependency policy
+
+The runtime dependency list is empty. The build backend is bounded to the
+current tested major range, `setuptools>=78.1.1,<85`, so an unreviewed future
+major cannot change package output. Development dependencies are bounded by
+compatible majors. The container installer and workflow actions are immutable
+pins. `pip-audit .` reported no known project vulnerability in this run.
+
+Container operating-system vulnerabilities are CANNOT VERIFY here because no
+container image scanner is installed. Do not treat the package audit as an
+image audit.
 
 ## Determinism
 
@@ -275,13 +418,15 @@ value has to be stable across processes.
 ## Development
 
 ```bash
-pip install -e ".[dev]"
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]"
 python -m pytest                       # full suite
 python -m coverage run -m pytest && python -m coverage report
 ```
 
-No network is touched by the tests — the HTTP adapters take an injectable
-transport and the suite runs against the mock adapter.
+No external network is touched by the tests. Adapter tests use injectable
+transports, while three transport integration tests use an ephemeral loopback
+server.
 
 ## License
 

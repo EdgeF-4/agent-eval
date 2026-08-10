@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and the project aims to follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-08-10
+
+### Changed
+
+- Renamed the distribution to `agent-regression-harness` because the previous
+  package name belongs to an unrelated project on PyPI. The `agent-eval` command
+  and Python import path are unchanged.
+- Replaced the unsafe package-index quickstart with a verified source install.
+- Added CI across Python 3.10 through 3.14.
+- Restricted adapter endpoints to HTTP and HTTPS URL schemes.
+- Updated the container installer and excluded local state from its build
+  context.
+- Clarified that transport integration tests use loopback but no external
+  network.
+
 ## [0.1.0] — 2026-06-26
 
 First release.

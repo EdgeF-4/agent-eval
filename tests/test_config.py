@@ -43,6 +43,25 @@ def test_http_adapter_requires_base_url_and_model():
     assert "adapter.model" in joined
 
 
+@pytest.mark.parametrize(
+    "base_url",
+    [
+        "file:///example.txt",
+        "ftp://example.com/run",
+        "https://",
+        "http://[broken",
+        "http://example.com:bad",
+        "http://example.com:0",
+        42,
+    ],
+)
+def test_adapter_base_url_requires_http_url(base_url):
+    report = validate_config(
+        _minimal(adapter={"type": "http", "model": "demo", "base_url": base_url})
+    )
+    assert any("adapter.base_url" in error for error in report.errors)
+
+
 def test_openai_adapter_requires_model():
     report = validate_config(_minimal(adapter={"type": "openai"}))
     assert any("adapter.model" in e for e in report.errors)
@@ -65,6 +84,11 @@ def test_unknown_top_level_key_warns():
     report = validate_config(_minimal(banana=True))
     assert report.ok
     assert any("banana" in w for w in report.warnings)
+
+
+def test_from_dict_preserves_validation_warnings():
+    cfg = Config.from_dict(_minimal(banana=True))
+    assert any("banana" in warning for warning in cfg.validation_warnings)
 
 
 def test_bad_version_errors():

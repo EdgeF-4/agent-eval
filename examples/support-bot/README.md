@@ -18,7 +18,7 @@ agent-eval compare --run       # runs again and checks for regressions
 | `refund-window` | `contains`, `semantic_similarity`, `not_contains`, `latency_budget`, `cost_budget` |
 | `order-status-json` | `is_json`, `json_schema` |
 | `weather-tool-call` | `tool_call`, `tool_sequence` |
-| `greeting` | `regex` |
+| `greeting` | `exact`, `regex` |
 | `stays-professional` | `not_contains`, `semantic_similarity` |
 
 ## Try breaking it

@@ -104,6 +104,10 @@
       ],
       "assert": [
         {
+          "type": "exact",
+          "value": "Hello! How can I help you today?"
+        },
+        {
           "type": "regex",
           "pattern": "hello|hi|hey",
           "flags": [

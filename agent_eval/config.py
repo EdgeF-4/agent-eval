@@ -12,6 +12,7 @@ instead of a stack trace.
 from __future__ import annotations
 
 import json
+import urllib.parse
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -146,6 +147,7 @@ class Config:
     seed: int | None = None
     store: str = ".agenteval/history.db"
     fail_on: str = "any"
+    validation_warnings: tuple[str, ...] = ()
     source_path: str | None = None
 
     @classmethod
@@ -165,6 +167,7 @@ class Config:
             seed=data.get("seed"),
             store=data.get("store", ".agenteval/history.db"),
             fail_on=data.get("fail_on", "any"),
+            validation_warnings=tuple(report.warnings),
             source_path=source_path,
         )
 
@@ -261,6 +264,23 @@ def _validate_adapter(adapter: dict[str, Any], errors: list[str], warnings: list
             errors.append(f"adapter.model: required for the '{atype}' adapter")
     if atype == "http" and not adapter.get("base_url"):
         errors.append("adapter.base_url: required for the 'http' adapter")
+    base_url = adapter.get("base_url")
+    if base_url is not None:
+        if not isinstance(base_url, str):
+            errors.append("adapter.base_url: must be a string or null")
+        else:
+            try:
+                parsed_url = urllib.parse.urlsplit(base_url)
+                parsed_port = parsed_url.port
+            except ValueError:
+                errors.append("adapter.base_url: must be a valid URL")
+            else:
+                if parsed_url.scheme.lower() not in {"http", "https"}:
+                    errors.append("adapter.base_url: URL scheme must be http or https")
+                elif not parsed_url.hostname:
+                    errors.append("adapter.base_url: URL must include a hostname")
+                elif parsed_port is not None and not 1 <= parsed_port <= 65535:
+                    errors.append("adapter.base_url: port must be between 1 and 65535")
     if atype == "mock" and not adapter.get("fixtures"):
         errors.append("adapter.fixtures: required for the 'mock' adapter")
 

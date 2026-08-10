@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import sqlite3
 import sys
 from dataclasses import dataclass
 
@@ -38,6 +39,41 @@ EXIT_USAGE = 2
 DEFAULT_CONFIG = "agenteval.config.json"
 
 
+class ActionableArgumentParser(argparse.ArgumentParser):
+    """Argparse variant that always tells a caller what to run next."""
+
+    def error(self, message: str) -> None:
+        self.print_usage(sys.stderr)
+        self.exit(
+            EXIT_USAGE,
+            f"error: {message}\nnext: run `{self.prog} --help`, choose a listed command, and retry\n",
+        )
+
+
+def _print_error(message: str, next_action: str) -> None:
+    print(f"error: {message}", file=sys.stderr)
+    print(f"next: {next_action}", file=sys.stderr)
+
+
+def _recovery_for(exc: Exception, args: argparse.Namespace) -> str:
+    command = getattr(args, "command", "run")
+    config = getattr(args, "config", DEFAULT_CONFIG)
+    retry = f"agent-eval {command} --config {config}" if command != "init" else "agent-eval init"
+    if isinstance(exc, ConfigError):
+        return f"fix each dotted config field above, then rerun `{retry}`"
+    if isinstance(exc, SuiteError):
+        return f"fix each listed suite field, then rerun `{retry}`"
+    if isinstance(exc, AdapterError):
+        return f"check the adapter type, endpoint, fixtures, and credential environment, then rerun `{retry}`"
+    if isinstance(exc, FileNotFoundError):
+        return "run `agent-eval init` in the intended project directory, then retry"
+    if isinstance(exc, KeyError):
+        return "run `agent-eval run`, choose a run id printed by the command, then retry"
+    if isinstance(exc, sqlite3.Error):
+        return "check that the history directory exists and is writable, then retry"
+    return "check the printed path and its parent-directory permissions, then retry"
+
+
 def _resolve(base_dir: str, path: str) -> str:
     return path if os.path.isabs(path) else os.path.join(base_dir, path)
 
@@ -54,9 +90,11 @@ class Project:
     def load(cls, config_path: str) -> "Project":
         if not os.path.exists(config_path):
             raise FileNotFoundError(
-                f"config not found: {config_path} — run `agent-eval init` to create one"
+                f"config not found: {config_path}. Run `agent-eval init` to create one"
             )
         config = load_config(config_path)
+        for warning in config.validation_warnings:
+            print(f"warning: {warning}", file=sys.stderr)
         base_dir = os.path.dirname(os.path.abspath(config_path))
         suite = load_suite(_resolve(base_dir, config.suite))
         adapter = build_adapter(config.adapter, config.pricing, base_dir=base_dir)
@@ -116,7 +154,10 @@ def cmd_baseline(args: argparse.Namespace) -> int:
         elif args.latest:
             latest = project.store.latest_run(suite_name)
             if latest is None:
-                print(f"error: no runs in history for '{suite_name}'", file=sys.stderr)
+                _print_error(
+                    f"no runs in history for '{suite_name}'",
+                    "run `agent-eval run`, then run `agent-eval baseline --latest` again",
+                )
                 return EXIT_USAGE
             project.store.set_baseline(suite_name, latest.run_id)
             print(f"Baseline for '{suite_name}' set to {latest.run_id}")
@@ -147,7 +188,10 @@ def cmd_compare(args: argparse.Namespace) -> int:
     try:
         current = _select_current(project, args)
         if current is None:
-            print("error: no current run found (use --run to create one)", file=sys.stderr)
+            _print_error(
+                "no current run found",
+                "run `agent-eval compare --run` to create and compare one",
+            )
             return EXIT_USAGE
 
         if args.baseline:
@@ -155,9 +199,9 @@ def cmd_compare(args: argparse.Namespace) -> int:
         else:
             baseline = project.store.get_baseline(project.suite.name)
         if baseline is None:
-            print(
-                "error: no baseline set — run `agent-eval baseline` first",
-                file=sys.stderr,
+            _print_error(
+                "no baseline set",
+                "run `agent-eval baseline`, then rerun the comparison",
             )
             return EXIT_USAGE
 
@@ -190,7 +234,10 @@ def cmd_report(args: argparse.Namespace) -> int:
                 else project.store.latest_run(project.suite.name)
             )
             if baseline is None or current is None:
-                print("error: need both a baseline and a current run to compare", file=sys.stderr)
+                _print_error(
+                    "need both a baseline and a current run to compare",
+                    "run `agent-eval baseline`, run `agent-eval run`, then retry the report",
+                )
                 return EXIT_USAGE
             html = render_comparison_html(compare_runs(baseline, current), title=title)
         else:
@@ -200,7 +247,10 @@ def cmd_report(args: argparse.Namespace) -> int:
                 else project.store.latest_run(project.suite.name)
             )
             if run is None:
-                print("error: no run found in history", file=sys.stderr)
+                _print_error(
+                    "no run found in history",
+                    "run `agent-eval run`, then rerun the report",
+                )
                 return EXIT_USAGE
             html = render_run_html(run, title=title)
         write_report(html, output)
@@ -212,14 +262,14 @@ def cmd_report(args: argparse.Namespace) -> int:
 
 # --------------------------------------------------------------------------- parser
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = ActionableArgumentParser(
         prog="agent-eval",
         description="Reliability and regression harness for LLM agents.",
     )
     parser.add_argument("--version", action="version", version=f"agent-eval {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    common = argparse.ArgumentParser(add_help=False)
+    common = ActionableArgumentParser(add_help=False)
     common.add_argument(
         "--config",
         default=DEFAULT_CONFIG,
@@ -265,8 +315,16 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (ConfigError, SuiteError, AdapterError, FileNotFoundError, KeyError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+    except (
+        ConfigError,
+        SuiteError,
+        AdapterError,
+        FileNotFoundError,
+        KeyError,
+        OSError,
+        sqlite3.Error,
+    ) as exc:
+        _print_error(str(exc), _recovery_for(exc, args))
         return EXIT_USAGE
 
 

@@ -67,3 +67,17 @@ def test_post_json_http_error_raises():
         assert "HTTP 500" in str(exc.value)
     finally:
         httpd.shutdown()
+
+
+@pytest.mark.parametrize("url", ["file:///example.txt", "ftp://example.com/run", "relative"])
+def test_post_json_rejects_non_http_schemes(url):
+    with pytest.raises(AdapterError, match="expected http or https"):
+        post_json(url, {"input": "x"}, {}, timeout=5.0)
+
+
+@pytest.mark.parametrize(
+    "url", ["https://", "http://[broken", "http://example.com:bad", "http://example.com:0"]
+)
+def test_post_json_rejects_invalid_http_urls(url):
+    with pytest.raises(AdapterError, match="invalid endpoint URL"):
+        post_json(url, {"input": "x"}, {}, timeout=5.0)

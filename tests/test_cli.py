@@ -64,6 +64,16 @@ def test_run_no_store_and_no_report(project_dir):
     assert main(["baseline"]) == 0  # baseline runs its own and stores it
 
 
+def test_run_surfaces_config_warnings(project_dir, capsys):
+    path = project_dir / "agenteval.config.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["unknown_option"] = True
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    assert main(["run", "--no-store", "--no-report"]) == 0
+    assert "warning: unknown_option" in capsys.readouterr().err
+
+
 # --------------------------------------------------------------------------- baseline + compare
 def test_compare_clean_has_no_regressions(project_dir, capsys):
     assert main(["baseline"]) == 0
@@ -86,18 +96,30 @@ def test_compare_without_baseline_is_usage_error(project_dir, capsys):
     main(["run"])
     code = main(["compare"])
     assert code == 2
-    assert "no baseline" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "no baseline" in err
+    assert "next: run `agent-eval baseline`" in err
 
 
 def test_baseline_set_unknown_run_is_usage_error(project_dir, capsys):
     code = main(["baseline", "does-not-exist"])
     assert code == 2
-    assert "error:" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "error:" in err
+    assert "next: run `agent-eval run`" in err
 
 
 def test_baseline_latest(project_dir):
     main(["run"])
     assert main(["baseline", "--latest"]) == 0
+
+
+def test_baseline_latest_without_runs_explains_recovery(project_dir, capsys):
+    code = main(["baseline", "--latest"])
+    assert code == 2
+    err = capsys.readouterr().err
+    assert "no runs in history" in err
+    assert "agent-eval baseline --latest" in err
 
 
 # --------------------------------------------------------------------------- report
@@ -114,7 +136,18 @@ def test_report_run_and_compare(project_dir):
 def test_report_without_history_is_usage_error(project_dir, capsys):
     code = main(["report"])
     assert code == 2
-    assert "no run found" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "no run found" in err
+    assert "next: run `agent-eval run`" in err
+
+
+def test_report_compare_without_history_explains_both_steps(project_dir, capsys):
+    code = main(["report", "--compare"])
+    assert code == 2
+    err = capsys.readouterr().err
+    assert "need both a baseline and a current run" in err
+    assert "agent-eval baseline" in err
+    assert "agent-eval run" in err
 
 
 # --------------------------------------------------------------------------- errors / parser
@@ -122,7 +155,31 @@ def test_missing_config_is_usage_error(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     code = main(["run"])
     assert code == 2
-    assert "config not found" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "config not found" in err
+    assert "next: run `agent-eval init`" in err
+
+
+def test_invalid_config_explains_fix_and_retry(project_dir, capsys):
+    path = project_dir / "agenteval.config.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["adapter"] = {"type": "http"}
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    code = main(["run"])
+    assert code == 2
+    err = capsys.readouterr().err
+    assert "adapter.base_url" in err
+    assert "next: fix each dotted config field" in err
+
+
+def test_unknown_command_explains_help(capsys):
+    with pytest.raises(SystemExit) as exc:
+        main(["not-a-command"])
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert "error:" in err
+    assert "next: run `agent-eval --help`" in err
 
 
 def test_parser_has_all_commands():

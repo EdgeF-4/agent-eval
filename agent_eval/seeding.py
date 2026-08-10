@@ -50,4 +50,5 @@ def make_rng(seed: int | None) -> random.Random:
     A dedicated instance (rather than the module-global ``random``) means
     callers never perturb, or get perturbed by, unrelated randomness.
     """
-    return random.Random(seed)
+    # The RNG provides reproducible test cases and is never used for security.
+    return random.Random(seed)  # nosec B311

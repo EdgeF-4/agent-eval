@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any
 
@@ -26,13 +27,26 @@ def post_json(
     Raises :class:`AdapterError` for transport and decode failures so callers
     get one consistent exception type.
     """
+    try:
+        parsed_url = urllib.parse.urlsplit(url)
+        parsed_port = parsed_url.port
+    except ValueError as exc:
+        raise AdapterError("invalid endpoint URL") from exc
+    if parsed_url.scheme.lower() not in {"http", "https"}:
+        raise AdapterError("unsupported URL scheme: expected http or https")
+    if not parsed_url.hostname:
+        raise AdapterError("invalid endpoint URL: missing hostname")
+    if parsed_port is not None and not 1 <= parsed_port <= 65535:
+        raise AdapterError("invalid endpoint URL: port must be between 1 and 65535")
+
     body = json.dumps(payload).encode("utf-8")
     request = urllib.request.Request(url, data=body, method="POST")
     request.add_header("Content-Type", "application/json")
     for key, value in headers.items():
         request.add_header(key, value)
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        # The scheme allowlist above excludes local-file and custom handlers.
+        with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec B310
             raw = response.read().decode("utf-8")
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", "replace") if hasattr(exc, "read") else str(exc)

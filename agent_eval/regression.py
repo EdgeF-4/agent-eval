@@ -18,7 +18,8 @@ from .models import RunResult
 
 REGRESSION = "regression"
 FIXED = "fixed"
-UNCHANGED_PASS = "unchanged_pass"
+# This string is a comparison status, not a credential.
+UNCHANGED_PASS = "unchanged_pass"  # nosec B105
 UNCHANGED_FAIL = "unchanged_fail"
 ADDED = "added"
 REMOVED = "removed"

@@ -9,6 +9,6 @@ The whole harness runs on the Python standard library — no runtime
 dependencies, no network calls unless an adapter you configure makes one.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = ["__version__"]

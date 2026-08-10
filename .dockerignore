@@ -1,7 +1,9 @@
 .git
 .gitignore
+.github
 .agenteval/
 agenteval.config.json
+!examples/support-bot/agenteval.config.json
 config.json
 *.local.json
 .env
@@ -15,8 +17,11 @@ dist/
 .coverage
 .coverage.*
 htmlcov/
+.mypy_cache/
+.ruff_cache/
 .venv/
 venv/
+*.db
 report.html
 *.report.html
 docs/

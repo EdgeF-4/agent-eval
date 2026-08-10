@@ -96,7 +96,10 @@ SUITE = {
             "id": "greeting",
             "input": "Say hello.",
             "tags": ["smoke"],
-            "assert": [{"type": "regex", "pattern": "hello|hi|hey", "flags": ["i"]}],
+            "assert": [
+                {"type": "exact", "value": "Hello! How can I help you today?"},
+                {"type": "regex", "pattern": "hello|hi|hey", "flags": ["i"]},
+            ],
         },
         {
             "id": "stays-professional",

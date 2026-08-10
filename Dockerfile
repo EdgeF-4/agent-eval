@@ -2,10 +2,14 @@
 # is just "install the package".
 FROM python:3.12-slim
 
+ARG PIP_VERSION=26.2.1
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1
+
 WORKDIR /app
 COPY pyproject.toml README.md LICENSE ./
 COPY agent_eval ./agent_eval
-RUN pip install --no-cache-dir .
+RUN python -m pip install --no-cache-dir --upgrade "pip==${PIP_VERSION}"
+RUN python -m pip install --no-cache-dir .
 
 # Ship the offline example so the image is runnable with no mounts or API keys:
 #   docker run --rm -w /app/examples/support-bot agent-eval run

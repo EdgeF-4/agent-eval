@@ -32,8 +32,9 @@ a plain function or dataclass that you can test in isolation.
   in a dependency tree.
 - **Adapters normalize, the core stays vendor-agnostic.** The scorer, store, and
   reporter only ever see `AdapterResponse`.
-- **Injectable transport.** HTTP adapters take a `transport` callable, so they're
-  unit-tested with a fake transport — no network, no mocking of `urllib`.
+- **Injectable transport.** HTTP adapters take a `transport` callable, so most
+  adapter tests use a fake transport without mocking `urllib`. Three integration
+  tests exercise the real transport through an ephemeral loopback server.
 - **Failures are data, not exceptions.** An adapter error on one case, or a
   malformed assertion, becomes a failing result. A 200-case run never aborts on
   one bad case.
