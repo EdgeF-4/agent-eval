@@ -1,41 +1,46 @@
 # Changelog
 
-All notable changes to this project are documented here. The format follows
-[Keep a Changelog](https://keepachangelog.com/), and the project aims to follow
-[Semantic Versioning](https://semver.org/).
+All notable changes are documented here.
+The project follows Semantic Versioning.
+
+## [0.3.0] - 2026-08-12
+
+### Changed
+
+- Removed runtime service adapters and their configuration surface.
+- Made stored fixture replay the only supported execution path.
+- Removed the generated live-service config example.
+- Reframed the README around a narrow offline release gate.
+- Added failure-path tests for missing fixtures, unmatched cases, and
+  unsupported adapter types.
+
+### Security
+
+- Removed service-specific names from the current tree.
+- Prepared a parentless release candidate so removed history is unreachable.
 
 ## [0.2.0] - 2026-08-10
 
 ### Changed
 
-- Renamed the distribution to `agent-regression-harness` because the previous
-  package name belongs to an unrelated project on PyPI. The `agent-eval` command
-  and Python import path are unchanged.
-- Replaced the unsafe package-index quickstart with a verified source install.
-- Added CI across Python 3.10 through 3.14.
-- Restricted adapter endpoints to HTTP and HTTPS URL schemes.
+- Renamed the distribution to avoid a package-name collision.
+- Replaced the unsafe package-index quickstart with a source install.
+- Added test coverage across Python 3.10 through 3.14.
 - Updated the container installer and excluded local state from its build
   context.
-- Clarified that transport integration tests use loopback but no external
-  network.
 
-## [0.1.0] — 2026-06-26
-
-First release.
+## [0.1.0] - 2026-06-26
 
 ### Added
+
 - Versioned JSON suites with an order-independent content hash.
-- Pluggable adapters: `mock` (offline replay), `openai`, `anthropic`, and a
-  generic `http` adapter, all normalizing to one response shape.
-- Eleven assertion types: `exact`, `contains`, `not_contains`, `regex`,
-  `is_json`, `json_schema`, `semantic_similarity`, `tool_call`, `tool_sequence`,
-  `latency_budget`, `cost_budget`.
-- Dependency-free JSON Schema validator (Draft-07 subset) and deterministic
-  lexical similarity embedder.
-- SQLite run history with a per-suite baseline pointer.
-- Regression comparison that flags pass→fail cases and reports metric deltas.
-- Self-contained HTML and plain-text reports for runs and comparisons.
-- CLI: `init`, `run`, `baseline`, `compare`, `report`, with CI-friendly exit
-  codes.
-- Deterministic seeding (stable SHA-256 hashing, per-case seed derivation).
-- Offline example suite, Docker quickstart, and a held publish script.
+- Offline replay normalized to one response shape.
+- Eleven assertion types for text, structure, tools, latency, and cost.
+- A dependency-free JSON Schema subset validator.
+- Deterministic lexical similarity.
+- SQLite run history with one baseline per suite.
+- Regression comparison with pass-to-fail detection and metric deltas.
+- Self-contained HTML and plain-text reports.
+- Commands for initialization, runs, baselines, comparisons, and reports.
+- Stable SHA-256 hashing and per-case seed derivation.
+- A runnable offline example and a held publish script.

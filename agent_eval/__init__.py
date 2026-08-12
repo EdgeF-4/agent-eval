@@ -1,14 +1,10 @@
-"""agent-eval: a reliability and regression harness for LLM agents.
+"""agent-eval: an offline stored-baseline regression harness.
 
-Run a versioned suite of test cases against a pluggable model adapter, score
-every case against a set of assertions, persist run history, and flag
-regressions against a baseline run so a prompt or model change that quietly
-breaks behaviour fails the build instead of shipping.
-
-The whole harness runs on the Python standard library — no runtime
-dependencies, no network calls unless an adapter you configure makes one.
+Replay recorded outputs against a versioned assertion suite, persist run
+history, and flag regressions against an accepted baseline. The harness uses
+only the Python standard library and performs no runtime network calls.
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = ["__version__"]

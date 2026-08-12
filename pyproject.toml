@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-regression-harness"
-version = "0.2.0"
-description = "A reliability and regression harness for LLM agents: run a versioned test suite against a pluggable model adapter, score every case, and fail the build when quality regresses against a baseline."
+version = "0.3.0"
+description = "An offline stored-baseline regression harness that replays recorded outputs and fails the build when accepted behavior regresses."
 readme = "README.md"
 requires-python = ">=3.10,<3.15"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "EdgeF-4" }]
-keywords = ["llm", "evaluation", "regression-testing", "agents", "ci", "reliability"]
+authors = [{ name = "Repository Maintainers" }]
+keywords = ["evaluation", "regression-testing", "release-gates", "ci", "reliability"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
@@ -24,16 +24,11 @@ classifiers = [
   "Topic :: Software Development :: Testing",
   "Topic :: Software Development :: Quality Assurance",
 ]
-# Zero runtime dependencies — the whole harness runs on the standard library.
+# Zero runtime dependencies. The whole harness runs on the standard library.
 dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=7.0,<10", "coverage>=7.0,<8"]
-
-[project.urls]
-Homepage = "https://github.com/EdgeF-4/agent-eval"
-Source = "https://github.com/EdgeF-4/agent-eval"
-Issues = "https://github.com/EdgeF-4/agent-eval/issues"
 
 [project.scripts]
 agent-eval = "agent_eval.cli:main"

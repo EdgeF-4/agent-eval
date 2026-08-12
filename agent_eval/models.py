@@ -56,8 +56,8 @@ class Usage:
 class AdapterResponse:
     """Normalized result returned by every adapter.
 
-    Adapters translate whatever the underlying provider returns into this one
-    shape so the rest of the harness never has to special-case a vendor.
+    Fixture replay translates every stored result into this one shape so the
+    rest of the harness stays independent of capture format.
     """
 
     output_text: str = ""

@@ -7,17 +7,11 @@ runner and CLI never import individual adapters directly.
 from __future__ import annotations
 
 from ..config import AdapterConfig, Pricing
-from .anthropic import AnthropicAdapter
 from .base import Adapter, AdapterError
-from .http import HttpAdapter
 from .mock import MockAdapter
-from .openai import OpenAIAdapter
 
 _ADAPTERS: dict[str, type[Adapter]] = {
     "mock": MockAdapter,
-    "http": HttpAdapter,
-    "openai": OpenAIAdapter,
-    "anthropic": AnthropicAdapter,
 }
 
 
@@ -35,8 +29,7 @@ def build_adapter(
     adapter_cls = _ADAPTERS.get(config.type)
     if adapter_cls is None:
         raise AdapterError(
-            f"unknown adapter type '{config.type}'; expected one of {available_adapters()}"
+            f"unknown adapter type '{config.type}'; use 'mock', set "
+            "adapter.fixtures to a fixture JSON file, and retry"
         )
-    if adapter_cls is MockAdapter:
-        return MockAdapter(config, pricing, base_dir=base_dir)
-    return adapter_cls(config, pricing)
+    return MockAdapter(config, pricing, base_dir=base_dir)

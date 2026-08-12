@@ -1,9 +1,8 @@
 """Project scaffolding for ``agent-eval init``.
 
 Holds the canonical starter files and writes them into a target directory. The
-default config uses the offline ``mock`` adapter so a freshly initialised
-project runs end-to-end — and produces a real HTML report — with no API key and
-no network. An ``.example.json`` shows the shape of a live provider config.
+default config uses offline fixture replay so a freshly initialised project
+runs end-to-end and produces a real HTML report without network access.
 """
 
 from __future__ import annotations
@@ -18,23 +17,6 @@ DEMO_CONFIG = {
     "adapter": {"type": "mock", "model": "demo-bot", "fixtures": "responses.json"},
     "pricing": {"input_per_1k_usd": 0.001, "output_per_1k_usd": 0.002},
     "defaults": {"latency_budget_ms": 2000, "cost_budget_usd": 0.02},
-    "seed": 7,
-    "store": ".agenteval/history.db",
-    "report": {"output": "report.html", "title": "Support bot reliability"},
-}
-
-EXAMPLE_CONFIG = {
-    "version": 1,
-    "suite": "suite.json",
-    "adapter": {
-        "type": "openai",
-        "model": "gpt-4o-mini",
-        "api_key_env": "OPENAI_API_KEY",
-        "temperature": 0,
-        "max_tokens": 512,
-    },
-    "pricing": {"input_per_1k_usd": 0.00015, "output_per_1k_usd": 0.0006},
-    "defaults": {"latency_budget_ms": 8000, "cost_budget_usd": 0.01},
     "seed": 7,
     "store": ".agenteval/history.db",
     "report": {"output": "report.html", "title": "Support bot reliability"},
@@ -190,7 +172,7 @@ def _ensure_gitignore(target_dir: str, result: ScaffoldResult) -> None:
     block = ""
     if existing and not existing.endswith("\n"):
         block += "\n"
-    block += "\n# agent-eval: local config (may hold secrets) and run history\n"
+    block += "\n# agent-eval: local config and run history\n"
     block += "\n".join(missing) + "\n"
     with open(path, "a", encoding="utf-8") as fh:
         fh.write(block)
@@ -204,12 +186,6 @@ def scaffold(target_dir: str = ".", *, force: bool = False) -> ScaffoldResult:
 
     config_path = os.path.join(target_dir, "agenteval.config.json")
     _write(config_path, _dump(DEMO_CONFIG), force=force, result=result, mode=0o600)
-    _write(
-        os.path.join(target_dir, "agenteval.config.example.json"),
-        _dump(EXAMPLE_CONFIG),
-        force=force,
-        result=result,
-    )
     _write(os.path.join(target_dir, "suite.json"), _dump(SUITE), force=force, result=result)
     _write(os.path.join(target_dir, "responses.json"), _dump(FIXTURES), force=force, result=result)
     _ensure_gitignore(target_dir, result)

@@ -3,7 +3,7 @@
 This is the feature a single-run eval library does not give you. A **regression**
 is defined precisely: a case that *passed in the baseline and fails now*. New
 cases that fail, or cases removed from the suite, are reported separately and do
-**not** count as regressions — they are suite changes, not behaviour changes.
+**not** count as regressions. They are suite changes, not behaviour changes.
 
 The comparison also carries metric deltas (pass rate, mean score, cost,
 latency) so you can see slow drift even when nothing crosses the pass/fail line.
@@ -18,7 +18,7 @@ from .models import RunResult
 
 REGRESSION = "regression"
 FIXED = "fixed"
-# This string is a comparison status, not a credential.
+# This string is a comparison status, not configuration data.
 UNCHANGED_PASS = "unchanged_pass"  # nosec B105
 UNCHANGED_FAIL = "unchanged_fail"
 ADDED = "added"

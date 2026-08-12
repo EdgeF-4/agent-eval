@@ -1,13 +1,13 @@
 """Local, deterministic text embedders for similarity assertions.
 
-These are *lexical* embedders, not neural ones — they turn text into a sparse
+These are *lexical* embedders, not neural ones. They turn text into a sparse
 term-frequency vector and compare with cosine similarity. That keeps the
 ``semantic_similarity`` assertion dependency-free and perfectly reproducible,
 which is what a regression harness needs. Two methods are available:
 
-* ``lexical`` (default) — word tokens; good for "did the answer mention the
+* ``lexical`` (default): word tokens; good for "did the answer mention the
   right things" checks.
-* ``char_ngram`` — character trigrams; more forgiving of word-order and minor
+* ``char_ngram``: character trigrams; more forgiving of word-order and minor
   wording changes.
 
 If you need true neural-embedding similarity, ``embed`` is the single seam to

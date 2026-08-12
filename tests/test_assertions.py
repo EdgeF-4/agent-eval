@@ -136,6 +136,7 @@ def test_unknown_assertion_type_fails_cleanly():
     res = evaluate_assertion({"type": "telepathy"}, ctx("x"))
     assert not res.passed
     assert "unknown assertion type" in res.message
+    assert "update the suite, and retry" in res.message
 
 
 def test_assertion_internal_error_is_caught():
@@ -143,6 +144,7 @@ def test_assertion_internal_error_is_caught():
     res = evaluate_assertion({"type": "regex", "pattern": "("}, ctx("x"))
     assert not res.passed
     assert "raised" in res.message
+    assert "fix this assertion spec" in res.message
 
 
 def test_weight_and_description_passthrough():

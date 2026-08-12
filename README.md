@@ -1,433 +1,398 @@
 # agent-eval
 
-Agent Eval is an offline-first regression harness for product and platform
-teams shipping model-backed features. It versions test cases, stores a known-good
-baseline, and fails CI when behavior, latency, cost, or tool use regresses. It
-exists because a one-off score cannot tell a team whether today's change made
-yesterday's working behavior worse.
+Agent Eval is an offline stored-baseline regression gate for product and
+platform teams that need to prove recorded system behavior did not regress
+between releases. It replays versioned cases, compares them with an accepted
+run, and fails the build on behavior, latency, cost, or tool-use regressions.
+It exists because a one-off score cannot show whether today's change broke
+yesterday's accepted behavior.
 
-![license](https://img.shields.io/badge/license-MIT-blue)
-![python](https://img.shields.io/badge/python-3.10_to_3.14-blue)
-![dependencies](https://img.shields.io/badge/runtime%20deps-0-brightgreen)
-
----
-
-The harness uses a versioned suite, a pluggable adapter, explicit assertions,
-persistent run history, and a `compare` command that exits nonzero the moment a
-case that used to pass starts failing. It has zero runtime dependencies, so the
-same release gate runs locally and in CI without a framework package graph.
-
-## Why it beats scoring a single run
-
-Most eval libraries answer "how did this one run do?". That's necessary but not
-sufficient — quality is a *moving target*, and the question that actually
-protects you is "did this change make anything worse than the last known-good
-run?". agent-eval is built around that second question.
-
-| | Typical single-run eval | **agent-eval** |
-|---|---|---|
-| Scores a run | ✅ | ✅ |
-| Persistent run history | ❌ usually a printout | ✅ SQLite, queryable |
-| **Baseline + regression gate** | ❌ | ✅ `compare` exits non-zero on any pass→fail |
-| CI-friendly exit codes | partial | ✅ `0` clean · `1` regression · `2` misconfig |
-| Latency **and** cost budgets as assertions | rare | ✅ first-class |
-| Tool-call expectations | rare | ✅ `tool_call`, `tool_sequence` |
-| Deterministic, reproducible runs | sometimes | ✅ seeded, SHA-256 stable hashing |
-| Runtime dependencies | a stack | ✅ **none** (stdlib only) |
-| Runs offline with no API key | ❌ | ✅ built-in mock/replay adapter |
-
-The distinction is the whole point: a score tells you where you are; a
-**baseline comparison** tells you which direction you just moved.
+The harness has no runtime dependencies.
+It performs no network calls.
+It uses fixture files that you produce outside this repository.
 
 ## Quickstart
 
-### From a fresh clone (about 60 seconds, no API key)
-
-Requirements: Python 3.10 through 3.14 with the standard `venv` module.
+Start in a fresh clone.
+Python 3.10 through 3.14 and the standard `venv` module are required.
 
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install --upgrade pip==26.2.1
 python -m pip install .
-cd ..
-mkdir agent-eval-demo
-cd agent-eval-demo
-agent-eval init               # scaffolds a config, suite, and offline fixtures
-agent-eval run                # scores 5 cases, writes report.html
+
+demo_dir="$(mktemp -d)"
+agent-eval init --dir "$demo_dir"
+cd "$demo_dir"
+agent-eval run
+agent-eval baseline
+agent-eval compare --run
 ```
 
-The virtual environment is part of the supported path. It avoids managed
-system-Python failures and keeps this checkout isolated from unrelated packages.
+Expected results:
 
-> **Package name safety:** The `agent-eval` distribution on PyPI belongs to an
-> unrelated project. This repository is not currently published there. Install
-> from a fresh clone so you get the tool documented on this page.
+- `run` reports `5/5 passed` and writes `report.html`.
+- `baseline` records an accepted run.
+- `compare --run` reports no regressions and exits `0`.
 
-`init` drops you a working project that uses the **mock adapter**, so `run`
-produces a real, scored HTML report immediately — no key, no network. Then point
-the config at your real agent (`openai`, `anthropic`, or your own `http`
-endpoint) and the same suite runs against it.
+The supported install path is a source checkout or a reviewed wheel.
+The virtual environment keeps the install separate from system packages.
 
-### With Docker
+## What it proves
 
-```bash
-docker build -t agent-eval .
-# run the bundled offline example:
-docker run --rm -w /app/examples/support-bot agent-eval run
-# run against your own project (mount it):
-docker run --rm -v "$PWD":/work agent-eval run
-```
+Agent Eval stores every run in SQLite.
+One run can be marked as the accepted baseline.
+The `compare` command classifies each case as unchanged, fixed, added,
+removed, or regressed.
+A pass-to-fail change exits `1`, which makes it a release gate.
 
-## Executable proof for every capability
-
-Run the whole offline proof in the activated virtual environment:
+Run the complete proof:
 
 ```bash
 python -m pip install ".[dev]"
 python -m pytest -q
 ```
 
-The focused commands below map the README claims to named tests:
+Run focused proofs for individual claims:
 
 ```bash
-# All assertion types, budgets, and unknown-assertion failure handling
-python -m pytest -q tests/test_assertions.py tests/test_jsonschema_mini.py
-
-# Mock, HTTP, and provider-response normalization without paid calls
-python -m pytest -q tests/test_adapters.py tests/test_http_transport.py
-
-# Stored runs, baselines, regression exits, reports, and deterministic seeds
-python -m pytest -q tests/test_store.py tests/test_regression.py \
-  tests/test_report.py tests/test_seeding.py
-
-# Precise configuration and suite failures
-python -m pytest -q tests/test_config.py tests/test_suite.py \
-  tests/test_validation_edges.py
-
-# The exact clean and broken regression-gate paths
+# Offline fixture replay is the only available adapter.
 python -m pytest -q \
+  tests/test_adapters.py::test_registry_exposes_only_offline_replay \
+  tests/test_offline_boundary.py
+
+# Every assertion type and its failure behavior.
+python -m pytest -q \
+  tests/test_assertions.py \
+  tests/test_jsonschema_mini.py
+
+# Stored runs, baselines, reports, and regression exit behavior.
+python -m pytest -q \
+  tests/test_store.py \
+  tests/test_regression.py \
+  tests/test_report.py \
   tests/test_cli.py::test_compare_clean_has_no_regressions \
   tests/test_cli.py::test_compare_detects_regression
+
+# Stable hashes and per-case seeds across processes.
+python -m pytest -q tests/test_seeding.py
+
+# Configuration and suite failure paths.
+python -m pytest -q \
+  tests/test_config.py \
+  tests/test_suite.py \
+  tests/test_validation_edges.py
+
+# All expected failures include a repair or retry instruction.
+python -m pytest -q \
+  tests/test_adapters.py \
+  tests/test_cli.py \
+  tests/test_config.py \
+  tests/test_suite.py
+
+# Show the supported Python range and required runtime packages.
+python - <<'PY'
+import importlib.metadata as metadata
+
+distribution = metadata.distribution("agent-regression-harness")
+print(distribution.metadata["Requires-Python"])
+requirements = distribution.requires or []
+runtime = [item for item in requirements if "extra ==" not in item]
+print(runtime)
+PY
 ```
 
-The live-provider adapters are parser and transport seams. No command in this
-README claims that a paid external request was verified.
+The last command prints the supported Python range and `[]`.
 
-## What it does not do and who should not use it
+## How the gate works
 
-- It is not live tracing, production observability, prompt management, or a
-  hosted results service.
-- It is not a red-team or security scanner.
-- Its default semantic check is lexical. It is not a model judge and cannot
-  decide whether an answer is factually correct without an explicit assertion.
-- SQLite is a local history store, not a multi-user coordination database.
-- Remote adapters normalize one request and response. They do not capture a
-  full multi-turn trajectory or every internal tool decision.
-- The uniquely named distribution is not published on the package index yet.
-  Install from a reviewed source checkout or built wheel.
+The data flow is:
 
-Do not use this as the only release gate when correctness requires human
-judgment, live production traces, adversarial security testing, shared dataset
-curation, or statistical significance across nondeterministic judges.
-
-## Design decision and trade
-
-This project chooses a deterministic stored-baseline gate instead of a broad
-evaluation platform. The same cases, fixtures, and seed can reproduce a failure
-offline, and CI gets a stable nonzero exit when a known-good behavior regresses.
-The cost is narrower judgment: lexical similarity misses some valid paraphrases,
-SQLite is local, and there is no hosted dashboard or full execution trace.
-
-That trade is deliberate. Use a larger evaluation or observability platform
-when shared datasets, judge models, live traces, or collaborative review matter
-more than a small reproducible release gate.
-
-## How it works
-
-```
-            agenteval.config.json            suite.json  (versioned cases
-            (adapter, pricing, seed,          + assertions)
-             budgets, store, report)                 │
-                      │                               │
-                      ▼                               ▼
-                ┌─────────────────────────────────────────┐
-                │                 Runner                   │
-                │  per case: derive seed → call adapter →  │
-                │  measure latency → cost = usage×pricing  │
-                └───────────────┬──────────────┬──────────┘
-                                │              │
-                  ┌─────────────▼───┐   ┌──────▼───────────────┐
-                  │     Adapter     │   │      Assertions      │
-                  │ openai · anthropic│ │ exact · contains ·   │
-                  │ http · mock     │   │ regex · json_schema ·│
-                  │ → AdapterResponse│  │ semantic · tool_call·│
-                  │ (text, tools,   │   │ latency · cost · …   │
-                  │  token usage)   │   └──────┬───────────────┘
-                  └─────────────────┘          │
-                                               ▼
-                                     ┌──────────────────┐
-                                     │      Scorer      │  pass = all assertions pass
-                                     │  → CaseResult    │  score = weighted mean
-                                     └────────┬─────────┘
-                                              ▼
-                                     ┌──────────────────┐
-                                     │  RunResult       │
-                                     └───┬──────────┬───┘
-                                         │          │
-                       ┌─────────────────▼──┐   ┌───▼──────────────────────┐
-                       │   Store (SQLite)    │   │   Reporter (HTML/text)   │
-                       │   run history +     │   └──────────────────────────┘
-                       │   baseline pointer  │
-                       └─────────┬───────────┘
-                                 ▼
-                       ┌──────────────────────────────┐
-                       │  Regression compare           │
-                       │  baseline ⟷ current →         │
-                       │  regressions / fixes / deltas │
-                       │  → non-zero exit on regression │
-                       └──────────────────────────────┘
+```text
+config + suite + recorded responses
+                |
+                v
+        deterministic replay
+                |
+                v
+       assertions and scoring
+                |
+                v
+        SQLite run history
+                |
+                v
+      baseline comparison
+                |
+                v
+      exit 0, exit 1, or exit 2
 ```
 
-Every adapter normalizes its provider's output into one `AdapterResponse`, so
-the scorer, store, and reporter never special-case a backend. Adding a provider
-is one small class.
+Exit codes are stable:
 
-## Suites and cases
-
-A suite is a named, versioned JSON file. Each case is an input plus the
-assertions it must satisfy:
-
-```json
-{
-  "name": "support-bot",
-  "version": "1",
-  "cases": [
-    {
-      "id": "refund-window",
-      "input": "What is your refund window?",
-      "tags": ["billing"],
-      "assert": [
-        { "type": "contains", "value": "30 days" },
-        { "type": "semantic_similarity",
-          "value": "You can request a refund within 30 days of purchase.",
-          "threshold": 0.45 },
-        { "type": "latency_budget", "max_ms": 2000 },
-        { "type": "cost_budget", "max_usd": 0.02 }
-      ]
-    }
-  ]
-}
-```
-
-A case **passes only if every assertion passes**. The suite also gets an
-order-independent content hash, so a comparison can tell you whether two runs
-measured the *same* suite or whether you edited it underneath the baseline.
-
-### Assertion types
-
-| Type | Checks |
-|------|--------|
-| `exact` | Output equals a value (optional case/whitespace normalization) |
-| `contains` / `not_contains` | Output (does not) contain a substring or list of them |
-| `regex` | Output matches a pattern (`search` or `full_match`, with flags) |
-| `is_json` | Output parses as JSON (tolerates code fences / prose wrapping) |
-| `json_schema` | Parsed output validates against a JSON Schema (Draft-07 subset, built in) |
-| `semantic_similarity` | Cosine similarity to an expected text ≥ threshold (lexical embedder by default) |
-| `tool_call` | A tool was (or was not) called, with optional argument matching (`subset`/`exact`) |
-| `tool_sequence` | Tools were called in a given order (`subsequence` or `exact`) |
-| `latency_budget` | Measured latency ≤ a budget (per-assertion or suite default) |
-| `cost_budget` | Computed cost ≤ a budget (per-assertion or suite default) |
-
-Each assertion accepts an optional `weight` (for the soft score) and
-`description` (surfaced in reports). Unknown types and assertion-internal errors
-become a *failing result*, never a crash — one bad spec can't take down a
-200-case run.
-
-> On `semantic_similarity`: the default embedder is a deterministic **lexical**
-> cosine (word tokens or character trigrams), which keeps runs reproducible and
-> dependency-free. It is honest about being lexical, not neural — `embedding.py`
-> is the single seam to swap in real embeddings if you want them.
-
-## Adapters
-
-| `adapter.type` | Talks to | Auth |
-|----------------|----------|------|
-| `mock` | Canned fixtures keyed by case id (offline replay) | none |
-| `openai` | OpenAI-compatible `/chat/completions` (incl. local servers via `base_url`) | API key |
-| `anthropic` | Anthropic Messages API | API key |
-| `http` | Your own agent behind a simple JSON endpoint | optional |
-
-Adapter endpoints accept only `http` and `https` URLs. Other schemes and
-malformed endpoints fail configuration validation before a run starts.
+- `0`: the command succeeded and no regression was found.
+- `1`: a case failed or an accepted behavior regressed.
+- `2`: configuration, history, or command usage needs correction.
 
 ## Configuration
+
+`agent-eval init` creates:
+
+- `agenteval.config.json`
+- `suite.json`
+- `responses.json`
+
+The generated project runs immediately.
+Its config is:
 
 ```json
 {
   "version": 1,
   "suite": "suite.json",
   "adapter": {
-    "type": "openai",
-    "model": "gpt-4o-mini",
-    "api_key_env": "OPENAI_API_KEY",
-    "temperature": 0,
-    "max_tokens": 512
+    "type": "mock",
+    "model": "demo-bot",
+    "fixtures": "responses.json"
   },
-  "pricing": { "input_per_1k_usd": 0.00015, "output_per_1k_usd": 0.0006 },
-  "defaults": { "latency_budget_ms": 8000, "cost_budget_usd": 0.01 },
+  "pricing": {
+    "input_per_1k_usd": 0.001,
+    "output_per_1k_usd": 0.002
+  },
+  "defaults": {
+    "latency_budget_ms": 2000,
+    "cost_budget_usd": 0.02
+  },
   "seed": 7,
   "store": ".agenteval/history.db",
-  "report": { "output": "report.html", "title": "Support bot reliability" }
+  "report": {
+    "output": "report.html",
+    "title": "Support bot reliability"
+  }
 }
 ```
 
-The config is validated with precise, dotted-path error messages
-(`adapter.base_url: required for the 'http' adapter`). Run
-`agent-eval run` and a malformed config tells you exactly what's wrong instead of
-throwing a stack trace.
+Unknown config keys produce warnings.
+Invalid fields produce dotted-path errors and a `next:` instruction.
 
-## Secrets
+## Recorded responses
 
-API keys never live in code, and they don't have to live in the config either:
-the preferred form is `api_key_env`, which names an **environment variable**.
-`agent-eval init` writes the local `agenteval.config.json` with mode `600` and
-adds it (plus the run-history directory) to `.gitignore`. If you do store a key
-inline, the validator warns you. The committed `*.example.json` is always
-secret-free.
+The harness deliberately does not capture live responses.
+Export them from the system under test, then store the normalized result:
 
-## CLI
-
-```
-agent-eval init                 # scaffold config + suite + offline fixtures
-agent-eval run                  # run the suite, score it, write report.html
-agent-eval baseline             # run and mark the result as the baseline
-agent-eval baseline <run-id>    # mark an existing run as the baseline
-agent-eval compare --run        # run, then fail (exit 1) on any regression
-agent-eval compare              # compare the latest stored run to the baseline
-agent-eval report --compare     # render a comparison report from history
+```json
+{
+  "responses": {
+    "refund-window": {
+      "output": "You can request a refund within 30 days of purchase.",
+      "tool_calls": [],
+      "prompt_tokens": 28,
+      "completion_tokens": 16,
+      "latency_ms": 240
+    }
+  }
+}
 ```
 
-Exit codes: `0` success, `1` failures/regressions, `2` usage or config error.
+Responses are matched by case id first, then by raw input.
+An optional `default` response can cover unmatched cases.
 
-## In CI
+Do not commit confidential prompts, outputs, or customer data.
+Use synthetic or approved fixtures.
 
-The regression gate is one command. Persist the baseline between runs (commit
-the history file, or cache `.agenteval/`):
+## Suites and assertions
 
-```yaml
-name: agent-regressions
-on: [pull_request]
-jobs:
-  eval:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with: { python-version: "3.12" }
-      - run: python -m pip install --upgrade pip==26.2.1
-      - run: python -m pip install .
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .agenteval
-          key: agenteval-history-${{ hashFiles('suite.json') }}
-      - run: agent-eval compare --run        # exits 1 if anything regressed
-        env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+A suite is a versioned JSON document.
+Each case contains an input and one or more assertions.
+A case passes only when every assertion passes.
+
+Supported assertions:
+
+- `exact`
+- `contains`
+- `not_contains`
+- `regex`
+- `is_json`
+- `json_schema`
+- `semantic_similarity`
+- `tool_call`
+- `tool_sequence`
+- `latency_budget`
+- `cost_budget`
+
+The default similarity check is deterministic and lexical.
+It does not make a factual judgment.
+Unknown assertion types and malformed assertion specs become failed results.
+They do not abort the remaining cases.
+
+## Commands
+
+```bash
+agent-eval init
+agent-eval run
+agent-eval baseline
+agent-eval baseline <run-id>
+agent-eval compare --run
+agent-eval compare
+agent-eval report --compare
+agent-eval --help
 ```
 
-Seed the baseline once (`agent-eval baseline`, commit/cache the result), and
-every PR afterwards is checked against it.
+## Deliberate failure proof
 
-## Troubleshooting and deliberate failures
-
-These commands exercise expected failures without using a live provider:
+These tests run known failure paths and assert the recovery instruction:
 
 ```bash
 python -m pytest -q \
   tests/test_cli.py::test_missing_config_is_usage_error \
   tests/test_cli.py::test_invalid_config_explains_fix_and_retry \
   tests/test_cli.py::test_compare_without_baseline_is_usage_error \
-  tests/test_http_transport.py::test_post_json_http_error_raises
+  tests/test_adapters.py::test_replay_failure_explains_how_to_add_a_response \
+  tests/test_adapters.py::test_registry_rejects_unsupported_adapter_with_next_step
 ```
 
-### `python: command not found`
-
-Cause: some systems install the interpreter only as `python3`, and the README
-commands were run before activating the virtual environment.
-
-Fix:
-
-```bash
-python3 -m venv .venv
-. .venv/bin/activate
-python --version
-```
+## Failure guide
 
 ### `config not found`
 
-Cause: the command is running outside an initialized project, or `--config`
-points to the wrong file.
+Cause:
+The command is outside an initialized project, or `--config` points to the
+wrong file.
 
-Fix: change to the intended project directory, run `agent-eval init`, inspect
-the generated files, and rerun the original command.
+Next:
+Change to the intended directory, run `agent-eval init`, inspect the three
+generated files, and retry the original command.
 
-### `adapter.base_url: required`
+### `adapter.type: must be 'mock'`
 
-Cause: the configuration selected the HTTP adapter without a valid endpoint.
+Cause:
+The config selected an unsupported runtime adapter.
 
-Fix: set `adapter.base_url` to an `http` or `https` URL you control, then rerun
-`agent-eval run`. Use the mock adapter when no service should be called.
+Next:
+Export responses outside the harness.
+Set `adapter.type` to `mock`.
+Set `adapter.fixtures` to the exported JSON path.
+Retry the command.
+
+### `adapter.fixtures: required`
+
+Cause:
+The replay config has no fixture path.
+
+Next:
+Set `adapter.fixtures` to `responses.json` or another fixture file.
+Retry the command.
+
+### `no fixture response for case`
+
+Cause:
+Neither the case id nor input matched a stored response.
+No default response was present.
+
+Next:
+Add the case to `responses`, or add a `default` response.
+Retry the command.
 
 ### `no baseline set`
 
-Cause: comparison was requested before a known-good run was stored.
+Cause:
+A comparison was requested before an accepted run was stored.
 
-Fix: inspect a passing run, execute `agent-eval baseline`, then rerun
-`agent-eval compare --run`.
+Next:
+Inspect a passing run.
+Run `agent-eval baseline`.
+Then run `agent-eval compare --run` again.
 
-### `could not reach` or `HTTP` from an adapter
+Every expected configuration, fixture, history, and filesystem failure is
+printed with a `next:` line by the command-line interface.
 
-Cause: the configured service is unavailable, rejected the request, or returned
-an invalid response.
+## What it does not do
 
-Fix: verify the endpoint and credential environment, reproduce with the mock
-adapter if possible, then rerun the same command. The CLI prints a `next:` line
-for every expected configuration, adapter, history, and filesystem error.
+- It does not call a live service.
+- It does not collect production traces.
+- It does not create or curate fixture data.
+- It does not manage prompts.
+- It does not provide a hosted dashboard.
+- It does not coordinate shared datasets across teams.
+- It does not perform security or adversarial testing.
+- It does not determine factual correctness without an explicit assertion.
+- It does not provide statistical confidence for nondeterministic systems.
+- Its SQLite history is local, not a multi-user database.
+
+Do not use this as the only release gate when correctness needs human review,
+production evidence, security testing, or statistical sampling.
+
+## Design decision and trade
+
+The project chooses deterministic offline replay with a stored baseline.
+That makes failures reproducible and keeps the release gate small.
+The same cases, fixtures, and seed produce the same comparison.
+
+The trade is deliberate.
+The harness cannot prove that fixture capture was accurate or current.
+Its lexical similarity check can miss valid paraphrases.
+Its local SQLite store does not support collaborative review.
+
+Use a broader testing or observability system when live traces, shared
+datasets, human judgment, or statistical analysis matter more than a small,
+reproducible release gate.
+
+## Continuous integration
+
+Persist `.agenteval/history.db` between jobs.
+Seed a reviewed baseline once.
+Then use this required step:
+
+```bash
+python -m pip install .
+agent-eval compare --run
+```
+
+The second command exits `1` when accepted behavior regresses.
 
 ## Dependency policy
 
-The runtime dependency list is empty. The build backend is bounded to the
-current tested major range, `setuptools>=78.1.1,<85`, so an unreviewed future
-major cannot change package output. Development dependencies are bounded by
-compatible majors. The container installer and workflow actions are immutable
-pins. `pip-audit .` reported no known project vulnerability in this run.
+Runtime dependencies are intentionally empty.
+The build backend is bounded to `setuptools>=78.1.1,<85`.
+Development tools are bounded by compatible major versions.
 
-Container operating-system vulnerabilities are CANNOT VERIFY here because no
-container image scanner is installed. Do not treat the package audit as an
-image audit.
+Print the declared dependency policy:
 
-## Determinism
+```bash
+python - <<'PY'
+from pathlib import Path
+import tomllib
 
-Reproducibility is a requirement, not a nice-to-have: the same suite, adapter,
-and seed produce the same run. agent-eval seeds a dedicated RNG, derives a stable
-per-case seed from the global seed (so adding a case doesn't perturb the others),
-and uses SHA-256 — never Python's per-process-randomized `hash()` — anywhere a
-value has to be stable across processes.
+data = tomllib.loads(Path("pyproject.toml").read_text())
+print(data["build-system"]["requires"])
+print(data["project"]["optional-dependencies"]["dev"])
+PY
+```
+
+Run the package audit:
+
+```bash
+python -m pip install pip-audit==2.10.1
+python -m pip_audit .
+```
+
+This audits Python packages.
+It does not audit the container operating system.
 
 ## Development
 
 ```bash
-python -m pip install --upgrade pip
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install --upgrade pip==26.2.1
 python -m pip install -e ".[dev]"
-python -m pytest                       # full suite
-python -m coverage run -m pytest && python -m coverage report
+python -m pytest -q
+python -m coverage run -m pytest
+python -m coverage report
 ```
 
-No external network is touched by the tests. Adapter tests use injectable
-transports, while three transport integration tests use an ephemeral loopback
-server.
+The test suite does not require network access.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT.
+See [LICENSE](LICENSE).

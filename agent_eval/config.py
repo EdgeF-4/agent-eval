@@ -1,7 +1,7 @@
 """Configuration model, loader, and validator.
 
 The config file (``agenteval.config.json`` by convention) is the single source
-of truth for *how* a suite runs: which adapter, which model, pricing for cost
+of truth for *how* a suite runs: which fixture replay to use, pricing for cost
 budgets, default budgets, the random seed, and where run history lives.
 
 The validator returns a structured list of errors and warnings with dotted
@@ -12,11 +12,10 @@ instead of a stack trace.
 from __future__ import annotations
 
 import json
-import urllib.parse
 from dataclasses import dataclass, field
 from typing import Any
 
-VALID_ADAPTER_TYPES = ("mock", "openai", "anthropic", "http")
+VALID_ADAPTER_TYPES = ("mock",)
 VALID_FAIL_ON = ("any", "none")
 SCHEMA_VERSION = 1
 
@@ -34,13 +33,6 @@ _KNOWN_TOP_LEVEL = {
 _KNOWN_ADAPTER = {
     "type",
     "model",
-    "base_url",
-    "api_key_env",
-    "api_key",
-    "temperature",
-    "max_tokens",
-    "timeout_s",
-    "headers",
     "fixtures",
     "extra",
 }
@@ -64,13 +56,6 @@ class ValidationReport:
 class AdapterConfig:
     type: str
     model: str = ""
-    base_url: str | None = None
-    api_key_env: str | None = None
-    api_key: str | None = None
-    temperature: float = 0.0
-    max_tokens: int | None = None
-    timeout_s: float = 30.0
-    headers: dict[str, str] = field(default_factory=dict)
     fixtures: str | None = None
     extra: dict[str, Any] = field(default_factory=dict)
 
@@ -79,13 +64,6 @@ class AdapterConfig:
         return cls(
             type=data.get("type", ""),
             model=data.get("model", ""),
-            base_url=data.get("base_url"),
-            api_key_env=data.get("api_key_env"),
-            api_key=data.get("api_key"),
-            temperature=float(data.get("temperature", 0.0)),
-            max_tokens=data.get("max_tokens"),
-            timeout_s=float(data.get("timeout_s", 30.0)),
-            headers=dict(data.get("headers") or {}),
             fixtures=data.get("fixtures"),
             extra=dict(data.get("extra") or {}),
         )
@@ -179,7 +157,7 @@ def _is_number(value: Any) -> bool:
 def validate_config(data: Any) -> ValidationReport:
     """Validate a raw config dict, returning errors and warnings.
 
-    This never raises on bad input — it reports. Callers decide whether to
+    This never raises on bad input. It reports. Callers decide whether to
     treat warnings as fatal.
     """
     report = ValidationReport()
@@ -256,54 +234,38 @@ def _validate_adapter(adapter: dict[str, Any], errors: list[str], warnings: list
 
     atype = adapter.get("type")
     if atype not in VALID_ADAPTER_TYPES:
-        errors.append(f"adapter.type: required, must be one of {VALID_ADAPTER_TYPES}")
+        errors.append(
+            f"adapter.type: must be 'mock'; export responses to a fixture file "
+            "and set adapter.fixtures before retrying"
+        )
         return
 
-    if atype in ("openai", "anthropic", "http"):
-        if not adapter.get("model"):
-            errors.append(f"adapter.model: required for the '{atype}' adapter")
-    if atype == "http" and not adapter.get("base_url"):
-        errors.append("adapter.base_url: required for the 'http' adapter")
-    base_url = adapter.get("base_url")
-    if base_url is not None:
-        if not isinstance(base_url, str):
-            errors.append("adapter.base_url: must be a string or null")
-        else:
-            try:
-                parsed_url = urllib.parse.urlsplit(base_url)
-                parsed_port = parsed_url.port
-            except ValueError:
-                errors.append("adapter.base_url: must be a valid URL")
-            else:
-                if parsed_url.scheme.lower() not in {"http", "https"}:
-                    errors.append("adapter.base_url: URL scheme must be http or https")
-                elif not parsed_url.hostname:
-                    errors.append("adapter.base_url: URL must include a hostname")
-                elif parsed_port is not None and not 1 <= parsed_port <= 65535:
-                    errors.append("adapter.base_url: port must be between 1 and 65535")
-    if atype == "mock" and not adapter.get("fixtures"):
-        errors.append("adapter.fixtures: required for the 'mock' adapter")
-
-    if "temperature" in adapter and not _is_number(adapter["temperature"]):
-        errors.append("adapter.temperature: must be a number")
-    if "max_tokens" in adapter and adapter["max_tokens"] is not None:
-        if not isinstance(adapter["max_tokens"], int) or isinstance(adapter["max_tokens"], bool):
-            errors.append("adapter.max_tokens: must be an integer or null")
-    if "timeout_s" in adapter and not _is_number(adapter["timeout_s"]):
-        errors.append("adapter.timeout_s: must be a number")
-    if "headers" in adapter and not isinstance(adapter["headers"], dict):
-        errors.append("adapter.headers: must be an object")
-
-    if adapter.get("api_key"):
-        warnings.append(
-            "adapter.api_key: secret stored inline — prefer 'api_key_env' and "
-            "keep the key in your environment. Ensure this file is gitignored "
-            "and chmod 600."
+    if "model" in adapter and not isinstance(adapter["model"], str):
+        errors.append(
+            "adapter.model: must be a string; use a short label for the "
+            "recorded system and retry"
+        )
+    fixtures = adapter.get("fixtures")
+    if not isinstance(fixtures, str) or not fixtures.strip():
+        errors.append(
+            "adapter.fixtures: required for the 'mock' adapter; set it to a "
+            "fixture JSON path and retry"
+        )
+    if "extra" in adapter and not isinstance(adapter["extra"], dict):
+        errors.append(
+            "adapter.extra: must be an object; remove it or use JSON key-value "
+            "pairs, then retry"
         )
 
 
 def load_config(path: str) -> Config:
     """Load and validate a config file from ``path``."""
-    with open(path, "r", encoding="utf-8") as fh:
-        raw = json.load(fh)
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            raw = json.load(fh)
+    except json.JSONDecodeError as exc:
+        raise ConfigError(
+            f"config JSON is invalid at line {exc.lineno}, column {exc.colno}; "
+            "fix the JSON syntax and retry"
+        ) from exc
     return Config.from_dict(raw, source_path=path)

@@ -11,7 +11,7 @@ COPY agent_eval ./agent_eval
 RUN python -m pip install --no-cache-dir --upgrade "pip==${PIP_VERSION}"
 RUN python -m pip install --no-cache-dir .
 
-# Ship the offline example so the image is runnable with no mounts or API keys:
+# Ship the offline example so the image is runnable with no mounts or network:
 #   docker run --rm -w /app/examples/support-bot agent-eval run
 COPY examples ./examples
 

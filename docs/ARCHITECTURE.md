@@ -1,61 +1,114 @@
 # Architecture
 
-agent-eval is a small pipeline of single-responsibility modules. Data flows one
-way — config + suite → run → score → store → compare/report — and every stage is
-a plain function or dataclass that you can test in isolation.
+agent-eval is a small, one-way pipeline:
 
-## Module map
+```text
+config + suite + fixtures
+          |
+          v
+        replay
+          |
+          v
+    assert and score
+          |
+          v
+      store run
+          |
+          v
+ compare and report
+```
 
-| Module | Responsibility |
-|--------|----------------|
-| `config.py` | Parse and validate the config; `Config`/`AdapterConfig`/`Pricing` models with dotted-path error reporting. |
-| `suite.py` | Load a versioned suite; build `TestCase`s; compute an order-independent content hash. |
-| `models.py` | Shared dataclasses: `AdapterResponse`, `TestCase`, `AssertionResult`, `CaseResult`, `RunResult` — all with `to_dict`/`from_dict`. |
-| `seeding.py` | SHA-256 stable hashing and per-case seed derivation. |
-| `adapters/` | One class per backend (`mock`, `openai`, `anthropic`, `http`) normalizing to `AdapterResponse`; `registry.build_adapter` is the factory. |
-| `assertions/` | Pure `(spec, ctx) -> AssertionResult` functions; `registry.evaluate_assertion` dispatches and contains failures. |
-| `jsonschema_mini.py` | Dependency-free JSON Schema validator (Draft-07 subset) used by the `json_schema` assertion. |
-| `embedding.py` | Deterministic lexical embedders + cosine, used by `semantic_similarity`. |
-| `scoring.py` | `score_case`: pass = all assertions pass; score = weighted mean. |
-| `runner.py` | Orchestrates a run; deterministic and side-effect-free (clock/id are injectable). |
-| `store.py` | SQLite run history + baseline pointer. |
-| `regression.py` | `compare_runs`: classify each case (regression/fixed/added/removed/unchanged) and compute metric deltas. |
-| `report.py` | Self-contained HTML and plain-text renderers for runs and comparisons. |
-| `scaffold.py` | Canonical starter files for `init`. |
-| `cli.py` | argparse front door with CI-friendly exit codes. |
+Every stage is a plain function or dataclass that can be tested in isolation.
 
-## Key design decisions
+## Module responsibilities
 
-- **Zero runtime dependencies.** Everything is standard library (`urllib`,
-  `sqlite3`, `json`, `argparse`, `html`, `hashlib`). The JSON Schema validator
-  and the similarity embedder are implemented in-tree precisely to avoid pulling
-  in a dependency tree.
-- **Adapters normalize, the core stays vendor-agnostic.** The scorer, store, and
-  reporter only ever see `AdapterResponse`.
-- **Injectable transport.** HTTP adapters take a `transport` callable, so most
-  adapter tests use a fake transport without mocking `urllib`. Three integration
-  tests exercise the real transport through an ephemeral loopback server.
-- **Failures are data, not exceptions.** An adapter error on one case, or a
-  malformed assertion, becomes a failing result. A 200-case run never aborts on
-  one bad case.
-- **Determinism is enforced, not hoped for.** Stable hashing (`hashlib`, never
-  `hash()`), per-case seed derivation, injectable clock and id factory.
+- `config.py` parses config and returns dotted-path validation errors.
+- `suite.py` loads cases and computes an order-independent content hash.
+- `models.py` defines serializable values shared by the pipeline.
+- `seeding.py` derives stable SHA-256 hashes and per-case seeds.
+- `adapters/mock.py` replays fixture data into `AdapterResponse`.
+- `assertions/` contains pure assertion functions.
+- `jsonschema_mini.py` validates the supported JSON Schema subset.
+- `embedding.py` provides deterministic lexical similarity.
+- `scoring.py` applies the all-assertions-pass rule and weighted score.
+- `runner.py` orchestrates each case with injectable time and identifiers.
+- `store.py` persists run history and baseline pointers in SQLite.
+- `regression.py` classifies case changes and computes metric deltas.
+- `report.py` renders self-contained HTML and plain text.
+- `scaffold.py` owns the starter config, suite, and fixtures.
+- `cli.py` maps commands to stable exit codes and recovery instructions.
+
+## Design decisions
+
+### Offline replay only
+
+The harness accepts stored fixtures and performs no runtime network calls.
+This keeps release decisions reproducible.
+
+Trade:
+Fixture collection and approval happen outside this project.
+The harness cannot prove that a captured response is current.
+
+### Zero runtime dependencies
+
+The runtime uses only Python's standard library.
+The JSON Schema subset and lexical similarity functions are implemented
+in-tree to avoid a runtime package graph.
+
+Trade:
+The built-in validators are intentionally narrower than larger libraries.
+
+### Failures are data
+
+A fixture or assertion failure becomes a failed case.
+One bad case does not abort the rest of the suite.
+
+Trade:
+Callers must inspect case errors in addition to the process exit code.
+
+### Determinism is enforced
+
+Stable hashing never uses Python's process-randomized `hash()`.
+Each case receives a seed derived from the global seed and case id.
+Time and run identifiers are injectable in tests.
+
+Trade:
+Inputs captured from nondeterministic systems still need external sampling.
 
 ## On-disk formats
 
-- **Config** — `agenteval.config.json` (gitignored, mode 600). Committed template
-  is `agenteval.config.example.json`.
-- **Suite** — `suite.json`: `{ name, version, cases[] }`.
-- **Mock fixtures** — `responses.json`: `{ responses: { <case-id|input>: {...} }, default? }`.
-- **History** — SQLite at `.agenteval/history.db`: a `runs` table (summary columns
-  + the full `RunResult` as JSON) and a `baselines` table mapping suite → run id.
-- **Reports** — single-file HTML with inline CSS; no external assets.
+- Config: `agenteval.config.json`
+- Suite: `suite.json`
+- Fixtures: `responses.json`
+- History: `.agenteval/history.db`
+- Report: a self-contained HTML file
 
-## Extension points
+The fixture shape is:
 
-- **New adapter** — subclass `adapters.base.Adapter`, return an `AdapterResponse`,
-  register it in `adapters/registry.py`.
-- **New assertion** — write a `(spec, ctx) -> AssertionResult` function and add it
-  to `assertions/registry.py`.
-- **Real embeddings** — replace `embedding.embed` with any function returning a
-  sparse `{feature: weight}` vector; `cosine` and the assertion are unchanged.
+```json
+{
+  "responses": {
+    "case-id": {
+      "output": "recorded output",
+      "tool_calls": [],
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "latency_ms": 0
+    }
+  },
+  "default": {
+    "output": "optional fallback"
+  }
+}
+```
+
+## Safe extension points
+
+- Add an assertion by implementing `(spec, context) -> AssertionResult` and
+  registering it in `assertions/registry.py`.
+- Add a fixture importer outside the runtime package that writes the documented
+  response shape.
+- Replace `embedding.embed` with a deterministic sparse-vector function.
+
+Network clients do not belong in the runtime package.
+Keep capture separate from release replay.

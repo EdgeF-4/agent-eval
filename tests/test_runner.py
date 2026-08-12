@@ -53,7 +53,7 @@ class _BoomAdapter(Adapter):
     type = "boom"
 
     def generate(self, request: AdapterRequest):
-        raise AdapterError("provider exploded")
+        raise AdapterError("fixture replay failed; add the missing case and retry")
 
 
 def test_adapter_failure_becomes_failing_case():
@@ -63,7 +63,8 @@ def test_adapter_failure_becomes_failing_case():
     assert run.passed == 0
     first = run.cases[0]
     assert first.error is not None
-    assert "provider exploded" in first.error
+    assert "add the missing case and retry" in first.error
+    assert "fix the fixture entry" in first.error
 
 
 def test_per_case_seed_override_used():

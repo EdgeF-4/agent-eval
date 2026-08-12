@@ -1,37 +1,39 @@
 # Example: support-bot
 
-A complete, runnable suite for an imaginary customer-support agent. It uses the
-**mock adapter**, so it runs offline with no API key and exercises every
-assertion type.
+This runnable example demonstrates the full stored-baseline gate.
+It uses synthetic fixtures and requires no network access.
 
 ```bash
 cd examples/support-bot
-agent-eval run                 # scores all five cases, writes report.html
-agent-eval baseline            # records a baseline
-agent-eval compare --run       # runs again and checks for regressions
+agent-eval run
+agent-eval baseline
+agent-eval compare --run
 ```
 
-## What each case demonstrates
+The suite covers:
 
-| Case | Assertion types exercised |
-|------|---------------------------|
-| `refund-window` | `contains`, `semantic_similarity`, `not_contains`, `latency_budget`, `cost_budget` |
-| `order-status-json` | `is_json`, `json_schema` |
-| `weather-tool-call` | `tool_call`, `tool_sequence` |
-| `greeting` | `exact`, `regex` |
-| `stays-professional` | `not_contains`, `semantic_similarity` |
+- refund policy text, similarity, latency, and cost
+- structured order status
+- expected tool use
+- exact and pattern matching
+- a professional-response check
 
-## Try breaking it
+## Try a deliberate regression
 
-Edit `responses.json` — for example, change the `greeting` output so it no longer
-says "hello" — then run `agent-eval compare --run`. The greeting case flips from
-pass to fail and `compare` exits non-zero with a flagged regression. That is the
-whole point: a change that quietly breaks behaviour fails the build instead of
-shipping.
+Change the `greeting` output in `responses.json` so it no longer contains
+`hello`.
+Then run:
 
-## Point it at a real agent
+```bash
+agent-eval compare --run
+```
 
-Copy `../../agenteval.config.example.json` (created by `agent-eval init`) or edit
-`agenteval.config.json` to use the `openai`, `anthropic`, or `http` adapter and
-set the API key via an environment variable. The suite and assertions stay
-exactly the same.
+The greeting case changes from pass to fail.
+The command reports a regression and exits `1`.
+
+## Boundary
+
+This example scores recorded fixtures only.
+It does not call or configure a live service.
+Produce fixtures elsewhere, review them for sensitive data, and replay them
+here against the same suite.

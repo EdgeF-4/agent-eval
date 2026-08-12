@@ -2,7 +2,7 @@
 
 Maps an assertion ``type`` to its function and evaluates one spec. Unknown
 types and assertion-internal exceptions become failing results with a clear
-message rather than crashing the whole run — one malformed assertion should not
+message rather than crashing the whole run. One malformed assertion should not
 take down a 200-case suite.
 """
 
@@ -50,8 +50,16 @@ def _fail(spec: dict[str, Any], message: str) -> AssertionResult:
 def evaluate_assertion(spec: dict[str, Any], ctx: EvalContext) -> AssertionResult:
     fn = _REGISTRY.get(spec.get("type"))
     if fn is None:
-        return _fail(spec, f"unknown assertion type '{spec.get('type')}'")
+        return _fail(
+            spec,
+            f"unknown assertion type '{spec.get('type')}'; choose one of "
+            f"{assertion_types()}, update the suite, and retry",
+        )
     try:
         return fn(spec, ctx)
     except Exception as exc:  # noqa: BLE001 - one bad assertion must not kill the run
-        return _fail(spec, f"assertion raised {type(exc).__name__}: {exc}")
+        return _fail(
+            spec,
+            f"assertion raised {type(exc).__name__}: {exc}; fix this assertion "
+            "spec in the suite and retry",
+        )

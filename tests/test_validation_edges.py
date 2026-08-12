@@ -52,23 +52,12 @@ def test_version_bool_rejected():
     assert _has(validate_config(_cfg(version=True)).errors, "version")
 
 
-def test_adapter_numeric_field_types():
+def test_unknown_adapter_fields_are_warned_and_ignored():
     report = validate_config(
-        _cfg(adapter={"type": "mock", "fixtures": "r.json", "temperature": "hot"})
+        _cfg(adapter={"type": "mock", "fixtures": "r.json", "unused_option": "unused"})
     )
-    assert _has(report.errors, "adapter.temperature")
-    report = validate_config(
-        _cfg(adapter={"type": "mock", "fixtures": "r.json", "max_tokens": 1.5})
-    )
-    assert _has(report.errors, "adapter.max_tokens")
-    report = validate_config(
-        _cfg(adapter={"type": "mock", "fixtures": "r.json", "timeout_s": "soon"})
-    )
-    assert _has(report.errors, "adapter.timeout_s")
-    report = validate_config(
-        _cfg(adapter={"type": "mock", "fixtures": "r.json", "headers": []})
-    )
-    assert _has(report.errors, "adapter.headers")
+    assert report.ok
+    assert _has(report.warnings, "adapter.unused_option")
 
 
 # ----------------------------------------------------------------- suite

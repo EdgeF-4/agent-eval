@@ -1,13 +1,13 @@
 """Run a suite against an adapter and produce a scored :class:`RunResult`.
 
-The runner is deliberately small and side-effect-free: it does not touch the
-store, the network (beyond the adapter you hand it), or the clock except through
-injectable callables, so a run is fully reproducible and easy to test.
+The runner is deliberately small and side-effect-free. It does not touch the
+store or network, and it reads the clock only through injectable callables.
+That keeps a run reproducible and easy to test.
 
 Per case it: derives a deterministic seed, calls the adapter, measures latency,
 computes cost from token usage and configured pricing, evaluates every
 assertion, and records the verdict. An adapter failure on one case is captured
-as a failing case with an ``error`` — it never aborts the whole run.
+as a failing case with an ``error``. It never aborts the whole run.
 """
 
 from __future__ import annotations
@@ -62,7 +62,10 @@ def run_case(config: Config, suite: Suite, adapter: Adapter, case, *, monotonic=
             passed=False,
             score=0.0,
             assertions=[],
-            error=f"{type(exc).__name__}: {exc}",
+            error=(
+                f"{type(exc).__name__}: {exc}; fix the fixture entry for case "
+                f"'{case.id}' and retry"
+            ),
             latency_ms=elapsed_ms,
             description=case.description,
             tags=list(case.tags),

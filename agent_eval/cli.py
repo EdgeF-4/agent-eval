@@ -2,9 +2,9 @@
 
 Exit codes are CI-friendly:
 
-* ``0`` — success / all cases passed / no regressions
-* ``1`` — cases failed (``run``) or regressions found (``compare``)
-* ``2`` — usage or configuration error
+* ``0``: success / all cases passed / no regressions
+* ``1``: cases failed (``run``) or regressions found (``compare``)
+* ``2``: usage or configuration error
 """
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ def _recovery_for(exc: Exception, args: argparse.Namespace) -> str:
     if isinstance(exc, SuiteError):
         return f"fix each listed suite field, then rerun `{retry}`"
     if isinstance(exc, AdapterError):
-        return f"check the adapter type, endpoint, fixtures, and credential environment, then rerun `{retry}`"
+        return f"check the fixture path, case id, and default response, then rerun `{retry}`"
     if isinstance(exc, FileNotFoundError):
         return "run `agent-eval init` in the intended project directory, then retry"
     if isinstance(exc, KeyError):
@@ -264,7 +264,7 @@ def cmd_report(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = ActionableArgumentParser(
         prog="agent-eval",
-        description="Reliability and regression harness for LLM agents.",
+        description="Deterministic offline regression harness for stored response fixtures.",
     )
     parser.add_argument("--version", action="version", version=f"agent-eval {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)

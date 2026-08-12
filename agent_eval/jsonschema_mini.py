@@ -1,6 +1,6 @@
 """A small, dependency-free JSON Schema validator (Draft-07 subset).
 
-Agent outputs are usually validated against fairly plain schemas — an object
+Agent outputs are usually validated against fairly plain schemas: an object
 with typed fields, a few required keys, an enum or two. Pulling in a full
 JSON Schema implementation just for that would break the zero-dependency
 promise, so this module implements the subset that actually comes up:

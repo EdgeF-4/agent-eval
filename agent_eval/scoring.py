@@ -1,6 +1,6 @@
 """Turn a list of assertion results into a case verdict.
 
-A case **passes** only if every assertion passes — assertions are an AND. The
+A case **passes** only if every assertion passes. Assertions are an AND. The
 **score** is the weight-weighted mean of the individual assertion scores, which
 gives a softer signal than pass/fail for reports and trend lines (e.g. a case
 can drop from 0.95 to 0.6 while still technically passing, which is worth

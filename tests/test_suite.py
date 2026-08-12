@@ -103,3 +103,10 @@ def test_load_suite_from_file(tmp_path):
     suite = load_suite(str(path))
     assert suite.source_path == str(path)
     assert suite.cases[0].id == "greeting"
+
+
+def test_invalid_suite_json_explains_fix(tmp_path):
+    path = tmp_path / "suite.json"
+    path.write_text("{broken", encoding="utf-8")
+    with pytest.raises(SuiteError, match="fix the JSON syntax and retry"):
+        load_suite(str(path))

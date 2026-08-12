@@ -3,10 +3,10 @@
 A suite is a named, versioned list of cases. Two properties matter for a
 regression harness:
 
-* **Versioning** — the suite carries an explicit ``version`` string, and we
+* **Versioning**: the suite carries an explicit ``version`` string, and we
   also compute a content hash so a comparison can tell whether two runs were
   measuring the *same* suite.
-* **Stability** — the content hash is computed over cases sorted by id, so
+* **Stability**: the content hash is computed over cases sorted by id, so
   reordering cases (a cosmetic change) does not invalidate a baseline, while
   editing a case's input or assertions does.
 """
@@ -128,6 +128,12 @@ def suite_from_dict(data: dict[str, Any], *, source_path: str | None = None) -> 
 
 def load_suite(path: str) -> Suite:
     """Load and validate a suite file from ``path``."""
-    with open(path, "r", encoding="utf-8") as fh:
-        raw = json.load(fh)
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            raw = json.load(fh)
+    except json.JSONDecodeError as exc:
+        raise SuiteError(
+            f"suite JSON is invalid at line {exc.lineno}, column {exc.colno}; "
+            "fix the JSON syntax and retry"
+        ) from exc
     return suite_from_dict(raw, source_path=path)

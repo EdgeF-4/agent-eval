@@ -1,4 +1,4 @@
-# Local config that may carry secrets — never commit. Ship the *.example.json instead.
+# Local config and run data.
 agenteval.config.json
 config.json
 *.local.json

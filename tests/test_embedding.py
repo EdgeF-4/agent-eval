@@ -17,8 +17,8 @@ def test_partial_overlap_between_zero_and_one():
 
 
 def test_similarity_is_deterministic():
-    a = similarity("reset my password", "how do I reset the password")
-    b = similarity("reset my password", "how do I reset the password")
+    a = similarity("update my profile", "how do I update my profile")
+    b = similarity("update my profile", "how do I update my profile")
     assert a == b
 
 

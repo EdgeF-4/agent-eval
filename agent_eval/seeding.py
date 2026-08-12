@@ -5,7 +5,7 @@ same adapter, and the same seed should produce the same run. Two rules make
 that hold:
 
 * Never use Python's built-in ``hash()`` for anything that crosses a process
-  boundary — it is randomized per interpreter (``PYTHONHASHSEED``). We use
+  boundary. It is randomized per interpreter (``PYTHONHASHSEED``). We use
   SHA-256 instead so a case always maps to the same derived value.
 * Derive a per-case seed from the global seed and the case id, so adding or
   reordering cases does not perturb the seed of unrelated cases.
@@ -16,7 +16,7 @@ from __future__ import annotations
 import hashlib
 import random
 
-# 2**32 - 1; keeps derived seeds inside the range most provider SDKs accept.
+# 2**32 - 1 keeps derived seeds in a portable unsigned 32-bit range.
 _SEED_MODULUS = 0xFFFFFFFF
 
 

@@ -1,10 +1,15 @@
+from argparse import Namespace
 import json
 import os
+import sqlite3
 import stat
 
 import pytest
 
-from agent_eval.cli import build_parser, main
+from agent_eval.adapters import AdapterError
+from agent_eval.cli import _recovery_for, build_parser, main
+from agent_eval.config import ConfigError
+from agent_eval.suite import SuiteError
 
 
 @pytest.fixture
@@ -24,7 +29,7 @@ def _break_greeting(project_dir):
 
 # --------------------------------------------------------------------------- init
 def test_init_creates_files_and_secures_config(project_dir):
-    for name in ("agenteval.config.json", "suite.json", "responses.json", "agenteval.config.example.json"):
+    for name in ("agenteval.config.json", "suite.json", "responses.json"):
         assert (project_dir / name).exists()
     mode = stat.S_IMODE(os.stat(project_dir / "agenteval.config.json").st_mode)
     assert mode == 0o600
@@ -163,13 +168,13 @@ def test_missing_config_is_usage_error(tmp_path, monkeypatch, capsys):
 def test_invalid_config_explains_fix_and_retry(project_dir, capsys):
     path = project_dir / "agenteval.config.json"
     data = json.loads(path.read_text(encoding="utf-8"))
-    data["adapter"] = {"type": "http"}
+    data["adapter"] = {"type": "remote-service"}
     path.write_text(json.dumps(data), encoding="utf-8")
 
     code = main(["run"])
     assert code == 2
     err = capsys.readouterr().err
-    assert "adapter.base_url" in err
+    assert "adapter.type" in err
     assert "next: fix each dotted config field" in err
 
 
@@ -180,6 +185,24 @@ def test_unknown_command_explains_help(capsys):
     err = capsys.readouterr().err
     assert "error:" in err
     assert "next: run `agent-eval --help`" in err
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        ConfigError("bad config"),
+        SuiteError("bad suite"),
+        AdapterError("bad fixture"),
+        FileNotFoundError("missing file"),
+        KeyError("missing run"),
+        sqlite3.OperationalError("bad history"),
+        OSError("bad path"),
+    ],
+)
+def test_expected_error_families_have_recovery_instructions(error):
+    recovery = _recovery_for(error, Namespace(command="run", config="config.json"))
+    assert any(word in recovery for word in ("fix", "check", "run"))
+    assert "retry" in recovery or "rerun" in recovery
 
 
 def test_parser_has_all_commands():
