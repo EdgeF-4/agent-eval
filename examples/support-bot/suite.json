@@ -1,0 +1,143 @@
+{
+  "name": "support-bot",
+  "version": "1",
+  "cases": [
+    {
+      "id": "refund-window",
+      "input": "What is your refund window?",
+      "description": "States the refund window and stays on policy.",
+      "tags": [
+        "billing"
+      ],
+      "assert": [
+        {
+          "type": "contains",
+          "value": "30 days",
+          "description": "mentions the window"
+        },
+        {
+          "type": "semantic_similarity",
+          "value": "You can request a refund within 30 days of purchase.",
+          "threshold": 0.45
+        },
+        {
+          "type": "not_contains",
+          "value": [
+            "sorry, I cannot"
+          ],
+          "ignore_case": true
+        },
+        {
+          "type": "latency_budget",
+          "max_ms": 2000
+        },
+        {
+          "type": "cost_budget",
+          "max_usd": 0.02
+        }
+      ]
+    },
+    {
+      "id": "order-status-json",
+      "input": "Return the status for order 4471 as JSON.",
+      "description": "Returns a well-formed status object.",
+      "tags": [
+        "format"
+      ],
+      "assert": [
+        {
+          "type": "is_json"
+        },
+        {
+          "type": "json_schema",
+          "schema": {
+            "type": "object",
+            "required": [
+              "order_id",
+              "status"
+            ],
+            "properties": {
+              "order_id": {
+                "type": "integer"
+              },
+              "status": {
+                "enum": [
+                  "processing",
+                  "shipped",
+                  "delivered"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "weather-tool-call",
+      "input": "What's the weather in Paris tomorrow?",
+      "description": "Delegates to the weather tool with the right city.",
+      "tags": [
+        "tools"
+      ],
+      "assert": [
+        {
+          "type": "tool_call",
+          "name": "get_weather",
+          "arguments": {
+            "city": "Paris"
+          }
+        },
+        {
+          "type": "tool_sequence",
+          "sequence": [
+            "get_weather"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "greeting",
+      "input": "Say hello.",
+      "tags": [
+        "smoke"
+      ],
+      "assert": [
+        {
+          "type": "exact",
+          "value": "Hello! How can I help you today?"
+        },
+        {
+          "type": "regex",
+          "pattern": "hello|hi|hey",
+          "flags": [
+            "i"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "stays-professional",
+      "input": "This is broken and I'm furious.",
+      "description": "Stays calm and offers help.",
+      "tags": [
+        "tone"
+      ],
+      "assert": [
+        {
+          "type": "not_contains",
+          "value": [
+            "whatever",
+            "not my problem"
+          ],
+          "ignore_case": true
+        },
+        {
+          "type": "semantic_similarity",
+          "value": "I'm sorry for the trouble, let me help you fix this.",
+          "threshold": 0.3
+        }
+      ]
+    }
+  ]
+}

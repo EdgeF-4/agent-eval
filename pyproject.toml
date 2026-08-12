@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=78.1.1,<85"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-regression-harness"
+version = "0.3.0"
+description = "An offline stored-baseline regression harness that replays recorded outputs and fails the build when accepted behavior regresses."
+readme = "README.md"
+requires-python = ">=3.10,<3.15"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Repository Maintainers" }]
+keywords = ["evaluation", "regression-testing", "release-gates", "ci", "reliability"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Software Development :: Testing",
+  "Topic :: Software Development :: Quality Assurance",
+]
+# Zero runtime dependencies. The whole harness runs on the standard library.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0,<10", "coverage>=7.0,<8"]
+
+[project.scripts]
+agent-eval = "agent_eval.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["agent_eval*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.coverage.run]
+branch = true
+source = ["agent_eval"]
+omit = ["agent_eval/__main__.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_lines = [
+  "pragma: no cover",
+  "if __name__ == .__main__.:",
+  "raise NotImplementedError",
+  "if TYPE_CHECKING:",
+]
