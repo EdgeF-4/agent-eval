@@ -352,8 +352,9 @@ The second command exits `1` when accepted behavior regresses.
 ## Dependency policy
 
 Runtime dependencies are intentionally empty.
-The build backend is bounded to `setuptools>=78.1.1,<85`.
-Development tools are bounded by compatible major versions.
+The build backend and development tools are exact current pins.
+The two container inputs are immutable digests.
+Nothing is deliberately held behind a newer compatible release.
 
 Print the declared dependency policy:
 
@@ -376,7 +377,29 @@ python -m pip_audit .
 ```
 
 This audits Python packages.
-It does not audit the container operating system.
+
+Build and prove the non-root, shell-free runtime:
+
+```bash
+docker build -t agent-regression-harness:local .
+docker run --rm agent-regression-harness:local --help
+docker run --rm --entrypoint /usr/bin/python agent-regression-harness:local \
+  -c 'import os; assert os.getuid() == 65532'
+```
+
+Audit every operating-system and Python severity:
+
+```bash
+docker run --rm \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  aquasec/trivy@sha256:7cced7cae583819fc7806d4cbc0dbbc7cad18b99f7d3e235192e6da8c091045c \
+  image --scanners vuln \
+  --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL \
+  --exit-code 1 agent-regression-harness:local
+```
+
+The command exits zero only when the current vulnerability database reports
+no known finding.
 
 ## Development
 

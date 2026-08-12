@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=78.1.1,<85"]
+requires = ["setuptools==84.0.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -28,7 +28,7 @@ classifiers = [
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=7.0,<10", "coverage>=7.0,<8"]
+dev = ["pytest==9.1.1", "coverage==7.15.4"]
 
 [project.scripts]
 agent-eval = "agent_eval.cli:main"
