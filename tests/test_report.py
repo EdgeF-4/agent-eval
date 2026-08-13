@@ -36,6 +36,7 @@ def test_run_html_contains_summary_and_cases(good_run):
 def test_run_html_failure_banner(regressed_run):
     html_text = render_run_html(regressed_run)
     assert "cases failed" in html_text
+    assert "Next:" in html_text
 
 
 def test_run_html_escapes_output():
@@ -53,6 +54,7 @@ def test_comparison_html_regression_banner():
     assert "2 regressions versus baseline" in html_text
     assert "row-regression" in html_text
     assert "refund-policy" in html_text
+    assert "Next:" in html_text
 
 
 def test_comparison_html_clean_banner():
@@ -65,6 +67,7 @@ def test_run_text_lists_failures(regressed_run):
     text = render_run_text(regressed_run)
     assert "FAIL] refund-policy" in text
     assert "1/3 passed" in text
+    assert "Next:" in text
 
 
 def test_comparison_text(regressed_run):
@@ -72,6 +75,7 @@ def test_comparison_text(regressed_run):
     text = render_comparison_text(cmp)
     assert "regressions 2" in text
     assert "REGRESSION refund-policy" in text
+    assert "Next:" in text
 
 
 def test_write_report(tmp_path, good_run):

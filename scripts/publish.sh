@@ -1,49 +1,82 @@
 #!/usr/bin/env bash
-#
-# Publish agent-eval to its configured remote. This script is a DRY RUN by
-# default. It runs every pre-flight check and prints the exact push it would
-# perform, but pushes nothing until you re-run it with --confirm.
-#
-#   ./scripts/publish.sh            # checks only, no network writes
-#   ./scripts/publish.sh --confirm  # actually pushes
-#
-set -euo pipefail
+# Local, owner-reviewed release preflight. It never pushes or mutates a remote.
+set -uo pipefail
 
-BRANCH="main"
+fail() {
+  printf 'release preflight failed: %s\nNext: %s\n' "$1" "$2" >&2
+  exit 1
+}
 
-cd "$(dirname "$0")/.."
-ROOT="$(pwd)"
+cd "$(dirname "$0")/.." 2>/dev/null || fail \
+  "the repository root could not be opened" \
+  "run this script from a complete checkout and confirm its parent directory is readable"
 
-say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
-fail() { printf '\033[31merror: %s\033[0m\n' "$*" >&2; exit 1; }
+case "${1:-}" in
+  "") ;;
+  --confirm)
+    fail \
+      "remote publication is deliberately disabled in this preflight" \
+      "ask the owner to review and push only the approved non-default branch"
+    ;;
+  *)
+    fail \
+      "unknown argument '${1}'" \
+      "run scripts/publish.sh with no arguments for the local preflight"
+    ;;
+esac
 
-[ -d .git ] || fail "not a git repository: $ROOT"
+git_command="${PUBLISH_GIT:-git}"
+python_command="${PUBLISH_PYTHON:-python3}"
 
-REMOTE_URL="$(git remote get-url origin 2>/dev/null || true)"
-[ -n "$REMOTE_URL" ] || fail "no origin remote is configured; add the reviewed remote and retry"
+if ! branch=$("$git_command" branch --show-current 2>/dev/null); then
+  fail \
+    "the current Git branch could not be read" \
+    "install Git, run git status, repair that error, and rerun the preflight"
+fi
+case "$branch" in
+  main|master|trunk|"")
+    fail \
+      "the checkout is a default branch or detached commit" \
+      "switch to the reviewed non-default branch and rerun the preflight"
+    ;;
+esac
 
-say "Checking the working tree is clean"
-[ -z "$(git status --porcelain)" ] || fail "working tree has uncommitted changes"
+if ! status_output=$("$git_command" status --porcelain 2>/dev/null); then
+  fail \
+    "the working-tree status could not be read" \
+    "run git status, repair the repository error, and rerun the preflight"
+fi
+if [ -n "$status_output" ]; then
+  fail \
+    "the working tree contains uncommitted changes" \
+    "review and commit the intended files on this branch, then rerun the preflight"
+fi
 
-say "Running the test suite"
-python3 -m pytest -q
+if ! "$git_command" diff --check >/dev/null 2>&1; then
+  fail \
+    "Git found whitespace errors in the candidate diff" \
+    "run git diff --check, repair every reported line, and rerun the preflight"
+fi
 
-say "Checking every commit identity is a noreply address"
-offenders="$(git log --format='%ae%n%ce' | sort -u | grep -vi 'noreply' || true)"
+printf '%s\n' '==> Running the full offline test suite'
+if ! test_output=$("$python_command" -m pytest -q 2>&1); then
+  fail \
+    "the full test suite failed" \
+    "run python3 -m pytest -q directly, repair the reported failure, and rerun the preflight"
+fi
+printf '%s\n' "$test_output"
+
+if ! identity_output=$("$git_command" log --format='%ae%n%ce' 2>/dev/null); then
+  fail \
+    "commit identities could not be inspected" \
+    "run git log --format='%ae%n%ce', repair the checkout error, and rerun the preflight"
+fi
+offenders=$(printf '%s\n' "$identity_output" | sort -u | grep -vi 'noreply' || true)
 if [ -n "$offenders" ]; then
-  fail "commit history has non-noreply identities; scrub them before publishing: ${offenders}"
+  fail \
+    "reachable history contains a non-noreply commit identity" \
+    "keep the repository private unless the owner approves a history rewrite"
 fi
 
-say "Pre-flight passed."
-echo "    Local branch : $(git rev-parse --abbrev-ref HEAD)"
-echo "    Target       : $REMOTE_URL ($BRANCH)"
-echo "    Head commit  : $(git rev-parse --short HEAD)"
-
-if [ "${1:-}" = "--confirm" ]; then
-  say "Pushing to ${REMOTE_URL} (${BRANCH})"
-  git push -u origin "HEAD:${BRANCH}"
-  say "Done."
-else
-  echo
-  say "DRY RUN: nothing pushed. Re-run with --confirm to publish."
-fi
+printf 'release preflight passed on non-default branch: %s\n' "$branch"
+printf '%s\n' 'no network or remote operation was performed'

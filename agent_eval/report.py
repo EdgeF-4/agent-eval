@@ -108,7 +108,11 @@ def _case_section(case: CaseResult) -> str:
     )
     parts = [f'<details class="case">{head}<div class="body">']
     if case.error:
-        parts.append(f'<div class="kv">Error</div><pre>{_esc(case.error)}</pre>')
+        parts.append(
+            f'<div class="kv">Error</div><pre>{_esc(case.error)}\n'
+            "Next: repair the fixture or adapter input for this case, then rerun agent-eval run."
+            "</pre>"
+        )
     if case.output_text:
         parts.append(f'<div class="kv">Output</div><pre>{_esc(case.output_text)}</pre>')
     if case.tool_calls:
@@ -118,9 +122,15 @@ def _case_section(case: CaseResult) -> str:
         parts.append('<div class="kv">Assertions</div><ul class="assertions">')
         for a in case.assertions:
             dot = "pass" if a.passed else "fail"
+            recovery = (
+                " Next: correct the evaluated output or assertion expectation, then rerun "
+                "agent-eval run."
+                if not a.passed
+                else ""
+            )
             parts.append(
                 f'<li><span class="dot {dot}"></span><span>'
-                f'<strong>{_esc(a.type)}</strong>: {_esc(a.message)}</span></li>'
+                f'<strong>{_esc(a.type)}</strong>: {_esc(a.message + recovery)}</span></li>'
             )
         parts.append("</ul>")
     parts.append("</div></details>")
@@ -139,6 +149,8 @@ def render_run_html(run: RunResult, *, title: str | None = None) -> str:
     banner_text = (
         f"All {run.total} cases passed" if run.failed == 0 else f"{run.failed} of {run.total} cases failed"
     )
+    if run.failed:
+        banner_text += ". Next: open each failed case, repair its output or expectation, and rerun agent-eval run."
     cards = "".join(
         [
             _card("Passed", f"{run.passed}/{run.total}"),
@@ -190,6 +202,8 @@ def render_comparison_html(comparison: Comparison, *, title: str | None = None) 
         if comparison.has_regressions
         else "No regressions versus baseline"
     )
+    if comparison.has_regressions:
+        banner_text += ". Next: inspect every regression row, repair the candidate, and rerun agent-eval compare --run."
     meta = (
         f"suite <code>{_esc(comparison.suite_name)}</code> · baseline "
         f"<code>{_esc(comparison.baseline_id)}</code> → current <code>{_esc(comparison.current_id)}</code>"
@@ -219,9 +233,12 @@ def render_comparison_html(comparison: Comparison, *, title: str | None = None) 
             row_cls = "row-regression"
         elif d.status == FIXED:
             row_cls = "row-fixed"
+        status_label = _STATUS_LABEL.get(d.status, d.status)
+        if d.status == REGRESSION:
+            status_label += ". Next: repair this case and rerun agent-eval compare --run."
         rows.append(
             f'<tr class="{row_cls}"><td>{_esc(d.case_id)}</td>'
-            f"<td>{_esc(_STATUS_LABEL.get(d.status, d.status))}</td>"
+            f"<td>{_esc(status_label)}</td>"
             f"{_bool_cell(d.baseline_passed)}{_bool_cell(d.current_passed)}"
             f"{_delta_cell(d.score_delta)}"
             f"{_delta_cell(d.latency_delta_ms, invert=True, fmt='{:+.0f}')}"
@@ -256,13 +273,24 @@ def render_run_text(run: RunResult) -> str:
     ]
     for case in run.cases:
         mark = "PASS" if case.passed else "FAIL"
-        lines.append(f"  [{mark}] {case.case_id}  (score {case.score:.2f})")
+        recovery = (
+            " Next: inspect the details below, repair the output or expectation, and rerun agent-eval run."
+            if not case.passed
+            else ""
+        )
+        lines.append(f"  [{mark}] {case.case_id}  (score {case.score:.2f}).{recovery}")
         if not case.passed:
             if case.error:
-                lines.append(f"         error: {case.error}")
+                lines.append(
+                    f"         error: {case.error}. Next: repair the fixture or adapter input, "
+                    "then rerun agent-eval run."
+                )
             for a in case.assertions:
                 if not a.passed:
-                    lines.append(f"         - {a.type}: {a.message}")
+                    lines.append(
+                        f"         - {a.type}: {a.message}. Next: correct the output or assertion "
+                        "expectation, then rerun agent-eval run."
+                    )
     return "\n".join(lines)
 
 
@@ -277,7 +305,10 @@ def render_comparison_text(comparison: Comparison) -> str:
     if comparison.suite_hash_changed:
         lines.append("  ! suite content changed since the baseline")
     for d in comparison.regressions:
-        lines.append(f"  REGRESSION {d.case_id} (score {d.score_delta:+.2f})")
+        lines.append(
+            f"  REGRESSION {d.case_id} (score {d.score_delta:+.2f}). Next: repair this case "
+            "and rerun agent-eval compare --run."
+        )
     for d in comparison.fixes:
         lines.append(f"  fixed      {d.case_id}")
     return "\n".join(lines)
