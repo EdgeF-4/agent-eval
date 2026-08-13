@@ -117,7 +117,7 @@ class Store:
         ).fetchone()
         if row is None:
             return None
-        return RunResult.from_dict(json.loads(row["data"]))
+        return self._decode_run(row["data"], run_id)
 
     def latest_run(self, suite_name: str | None = None) -> RunResult | None:
         if suite_name is None:
@@ -131,7 +131,22 @@ class Store:
             ).fetchone()
         if row is None:
             return None
-        return RunResult.from_dict(json.loads(row["data"]))
+        return self._decode_run(row["data"], "latest run")
+
+    @staticmethod
+    def _decode_run(raw: str, label: str) -> RunResult:
+        """Turn corrupt persisted history into one actionable store error."""
+        try:
+            data = json.loads(raw)
+            if not isinstance(data, dict):
+                raise TypeError("stored run must be a JSON object")
+            return RunResult.from_dict(data)
+        except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+            raise sqlite3.DatabaseError(
+                f"stored history for {label!r} is invalid: {exc}. "
+                "Move the damaged history database aside, rerun `agent-eval run`, "
+                "and set a new baseline"
+            ) from exc
 
     def list_runs(self, suite_name: str | None = None, limit: int = 50) -> list[dict]:
         query = (

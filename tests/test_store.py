@@ -1,3 +1,5 @@
+import sqlite3
+
 import pytest
 
 from agent_eval.store import Store
@@ -75,3 +77,20 @@ def test_save_is_idempotent_on_same_id():
         store.save_run(make_run("dup"))
         store.save_run(make_run("dup"))
         assert len(store.list_runs()) == 1
+
+
+def test_corrupt_persisted_run_explains_recovery():
+    with Store(":memory:") as store:
+        store._conn.execute(
+            "INSERT INTO runs (run_id, suite_name, data) VALUES (?, ?, ?)",
+            ("damaged", "suite", "{not-json"),
+        )
+        store._conn.commit()
+
+        with pytest.raises(sqlite3.DatabaseError) as caught:
+            store.get_run("damaged")
+
+    message = str(caught.value)
+    assert "stored history" in message
+    assert "Move the damaged history database aside" in message
+    assert "agent-eval run" in message
