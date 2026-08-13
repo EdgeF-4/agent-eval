@@ -58,6 +58,7 @@ def test_unknown_adapter_fields_are_warned_and_ignored():
     )
     assert report.ok
     assert _has(report.warnings, "adapter.unused_option")
+    assert _has(report.warnings, "next: remove it or correct the key name")
 
 
 # ----------------------------------------------------------------- suite

@@ -136,4 +136,8 @@ def load_suite(path: str) -> Suite:
             f"suite JSON is invalid at line {exc.lineno}, column {exc.colno}; "
             "fix the JSON syntax and retry"
         ) from exc
+    except UnicodeError as exc:
+        raise SuiteError(
+            "suite file is not valid UTF-8; save it as UTF-8 and retry"
+        ) from exc
     return suite_from_dict(raw, source_path=path)

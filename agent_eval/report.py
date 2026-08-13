@@ -209,7 +209,11 @@ def render_comparison_html(comparison: Comparison, *, title: str | None = None) 
         f"<code>{_esc(comparison.baseline_id)}</code> → current <code>{_esc(comparison.current_id)}</code>"
     )
     if comparison.suite_hash_changed:
-        meta += ' · <span class="neg">suite changed since baseline</span>'
+        meta += (
+            ' · <span class="neg">suite changed since baseline. Next: review the '
+            "suite diff; if the change is intentional, approve a passing run as the "
+            "new baseline, then rerun the comparison.</span>"
+        )
 
     cards = "".join(
         [
@@ -303,7 +307,11 @@ def render_comparison_text(comparison: Comparison) -> str:
         f"cost {comparison.total_cost_delta_usd:+.4f} · latency {comparison.mean_latency_delta_ms:+.0f}ms",
     ]
     if comparison.suite_hash_changed:
-        lines.append("  ! suite content changed since the baseline")
+        lines.append(
+            "  ! suite content changed since the baseline. Next: review the suite diff; "
+            "if the change is intentional, approve a passing run as the new baseline, "
+            "then rerun the comparison."
+        )
     for d in comparison.regressions:
         lines.append(
             f"  REGRESSION {d.case_id} (score {d.score_delta:+.2f}). Next: repair this case "

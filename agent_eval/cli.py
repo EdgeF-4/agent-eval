@@ -326,6 +326,13 @@ def main(argv: list[str] | None = None) -> int:
     ) as exc:
         _print_error(str(exc), _recovery_for(exc, args))
         return EXIT_USAGE
+    except Exception as exc:  # noqa: BLE001 - never expose a raw CLI traceback
+        _print_error(
+            f"the command stopped unexpectedly ({type(exc).__name__})",
+            "run `python -m pytest -q`; if it passes, check the configured file paths "
+            "and permissions, then retry the original command",
+        )
+        return EXIT_USAGE
 
 
 if __name__ == "__main__":  # pragma: no cover

@@ -7,7 +7,7 @@ import stat
 import pytest
 
 from agent_eval.adapters import AdapterError
-from agent_eval.cli import _recovery_for, build_parser, main
+from agent_eval.cli import Project, _recovery_for, build_parser, main
 from agent_eval.config import ConfigError
 from agent_eval.suite import SuiteError
 
@@ -76,7 +76,29 @@ def test_run_surfaces_config_warnings(project_dir, capsys):
     path.write_text(json.dumps(data), encoding="utf-8")
 
     assert main(["run", "--no-store", "--no-report"]) == 0
-    assert "warning: unknown_option" in capsys.readouterr().err
+    warning = capsys.readouterr().err
+    assert "warning: unknown_option" in warning
+    assert "next: remove it or correct the key name" in warning
+
+
+@pytest.mark.parametrize(
+    ("filename", "expected"),
+    [
+        ("agenteval.config.json", "config file is not valid UTF-8"),
+        ("suite.json", "suite file is not valid UTF-8"),
+        ("responses.json", "fixture file is not valid UTF-8"),
+    ],
+)
+def test_non_utf8_project_files_fail_without_a_traceback(
+    project_dir, capsys, filename, expected
+):
+    (project_dir / filename).write_bytes(b"\xff\xfe")
+
+    assert main(["run", "--no-store", "--no-report"]) == 2
+    error = capsys.readouterr().err
+    assert expected in error
+    assert "next:" in error
+    assert "Traceback" not in error
 
 
 # --------------------------------------------------------------------------- baseline + compare
@@ -185,6 +207,20 @@ def test_unknown_command_explains_help(capsys):
     err = capsys.readouterr().err
     assert "error:" in err
     assert "next: run `agent-eval --help`" in err
+
+
+def test_unexpected_command_failure_is_bounded(monkeypatch, capsys):
+    def fail_load(cls, config_path):
+        raise RuntimeError("private implementation detail")
+
+    monkeypatch.setattr(Project, "load", classmethod(fail_load))
+
+    assert main(["run"]) == 2
+    error = capsys.readouterr().err
+    assert "command stopped unexpectedly (RuntimeError)" in error
+    assert "next: run `python -m pytest -q`" in error
+    assert "private implementation detail" not in error
+    assert "Traceback" not in error
 
 
 @pytest.mark.parametrize(

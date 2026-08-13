@@ -63,6 +63,20 @@ def test_comparison_html_clean_banner():
     assert "No regressions versus baseline" in html_text
 
 
+def test_suite_change_warning_explains_review_and_rebaseline():
+    baseline = make_run("b", fixtures=FIXTURES_GOOD)
+    current = make_run("c", fixtures=FIXTURES_GOOD)
+    current.suite_hash = "changed-suite-hash"
+    cmp = compare_runs(baseline, current)
+
+    html_text = render_comparison_html(cmp)
+    text = render_comparison_text(cmp)
+    assert "suite changed since baseline. Next:" in html_text
+    assert "approve a passing run as the new baseline" in html_text
+    assert "suite content changed since the baseline. Next:" in text
+    assert "review the suite diff" in text
+
+
 def test_run_text_lists_failures(regressed_run):
     text = render_run_text(regressed_run)
     assert "FAIL] refund-policy" in text

@@ -141,9 +141,9 @@ class Store:
             if not isinstance(data, dict):
                 raise TypeError("stored run must be a JSON object")
             return RunResult.from_dict(data)
-        except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+        except Exception as exc:
             raise sqlite3.DatabaseError(
-                f"stored history for {label!r} is invalid: {exc}. "
+                f"stored history for {label!r} is invalid ({type(exc).__name__}). "
                 "Move the damaged history database aside, rerun `agent-eval run`, "
                 "and set a new baseline"
             ) from exc

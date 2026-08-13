@@ -52,6 +52,10 @@ class MockAdapter(Adapter):
                     f"fixture JSON is invalid at line {exc.lineno}, column "
                     f"{exc.colno}; fix the JSON syntax and retry"
                 ) from exc
+            except UnicodeError as exc:
+                raise AdapterError(
+                    "fixture file is not valid UTF-8; save it as UTF-8 and retry"
+                ) from exc
         if not isinstance(fixtures, dict):
             raise AdapterError(
                 "fixture root must be a JSON object; wrap responses in a "

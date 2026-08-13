@@ -94,3 +94,25 @@ def test_corrupt_persisted_run_explains_recovery():
     assert "stored history" in message
     assert "Move the damaged history database aside" in message
     assert "agent-eval run" in message
+
+
+def test_nested_corrupt_persisted_run_is_also_bounded():
+    with Store(":memory:") as store:
+        store._conn.execute(
+            "INSERT INTO runs (run_id, suite_name, data) VALUES (?, ?, ?)",
+            (
+                "nested-damage",
+                "suite",
+                '{"run_id":"nested-damage","suite_name":"suite",'
+                '"cases":[{"case_id":"c","passed":true,"score":1,"usage":7}]}',
+            ),
+        )
+        store._conn.commit()
+
+        with pytest.raises(sqlite3.DatabaseError) as caught:
+            store.get_run("nested-damage")
+
+    message = str(caught.value)
+    assert "invalid (AttributeError)" in message
+    assert "Move the damaged history database aside" in message
+    assert "object has no attribute" not in message

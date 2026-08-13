@@ -169,7 +169,10 @@ def validate_config(data: Any) -> ValidationReport:
 
     for key in data:
         if key not in _KNOWN_TOP_LEVEL:
-            warnings.append(f"{key}: unknown config key (ignored)")
+            warnings.append(
+                f"{key}: unknown config key (ignored). next: remove it or correct "
+                "the key name, then rerun the command"
+            )
 
     version = data.get("version", SCHEMA_VERSION)
     if not isinstance(version, int) or isinstance(version, bool):
@@ -230,7 +233,10 @@ def validate_config(data: Any) -> ValidationReport:
 def _validate_adapter(adapter: dict[str, Any], errors: list[str], warnings: list[str]) -> None:
     for key in adapter:
         if key not in _KNOWN_ADAPTER:
-            warnings.append(f"adapter.{key}: unknown adapter key (ignored)")
+            warnings.append(
+                f"adapter.{key}: unknown adapter key (ignored). next: remove it or "
+                "correct the key name, then rerun the command"
+            )
 
     atype = adapter.get("type")
     if atype not in VALID_ADAPTER_TYPES:
@@ -267,5 +273,9 @@ def load_config(path: str) -> Config:
         raise ConfigError(
             f"config JSON is invalid at line {exc.lineno}, column {exc.colno}; "
             "fix the JSON syntax and retry"
+        ) from exc
+    except UnicodeError as exc:
+        raise ConfigError(
+            "config file is not valid UTF-8; save it as UTF-8 and retry"
         ) from exc
     return Config.from_dict(raw, source_path=path)
